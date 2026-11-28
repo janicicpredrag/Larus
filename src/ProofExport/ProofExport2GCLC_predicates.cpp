@@ -5,6 +5,8 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <functional>
+#include <cctype>
 
 using namespace std;
 
@@ -88,6 +90,44 @@ void ProofExport2GCLC_predicates::OutputPrologue(ofstream &outfile, Theory &T,
   outfile << "call " << mFunctionParamsExists.str() << endl;
 
   mProofSteps = 0;
+  // 2026-11-28: static figure (for a printed proof): the construction, the premises, and the goal in red
+  if (!mStaticFileName.empty()) {
+    ofstream st(mStaticFileName);
+    if (st) {
+      st << "include predicates.gcl" << endl;
+      st << "include " << p.GetTheoremName() << "_exists.gcl" << endl;
+      st << "call " << mFunctionParamsExists.str() << endl;
+      unsigned counter = 0;
+      // the premises: those of the theorem and the hypotheses h_* (ground facts, as Larus states them)
+      st << "% premises" << endl;
+      vector<Fact> prem;
+      for (size_t j = 0; j < p.GetTheorem().GetPremises().GetSize(); j++)
+        prem.push_back(p.GetTheorem().GetPremises().GetElement(j));
+      for (size_t j = 0; j < T.NumberOfAxioms(); j++) {
+        const CLFormula &a = T.Axiom(j).first;
+        if (T.Axiom(j).second.rfind("h_", 0) == 0 && a.GetPremises().GetSize() == 0 && a.GetGoal().GetSize() == 1)
+          for (size_t k = 0; k < a.GetGoal().GetElement(0).GetSize(); k++)
+            prem.push_back(a.GetGoal().GetElement(0).GetElement(k));
+      }
+      for (const Fact &f : prem) {
+        string s = "call draw_" + f.GetName() + " {";
+        for (size_t k = 0; k < f.GetArity(); k++)
+          s += " " + flattenTerm(f.GetArg(k).ToSMTString(), inst, st, counter);
+        st << s << " 2 }" << endl;
+      }
+      const DNFFormula &goal = p.GetTheorem().GetGoal();
+      st << "% goal" << endl << "color 200 0 0" << endl;
+      if (goal.GetSize() == 1)
+        for (size_t j = 0; j < goal.GetElement(0).GetSize(); j++) {
+          const Fact &f = goal.GetElement(0).GetElement(j);
+          string s = "call draw_" + f.GetName() + " {";
+          for (size_t k = 0; k < f.GetArity(); k++)
+            s += " " + flattenTerm(f.GetArg(k).ToSMTString(), inst, st, counter);
+          st << s << " 1 }" << endl;
+        }
+      st << "color 0 0 0" << endl;
+    }
+  }
   mAnimation = true;
 }
 
@@ -110,6 +150,78 @@ void ProofExport2GCLC_predicates::OutputEpilogue(ofstream &outfile) {
 }
 
 // ---------------------------------------------------------------------------------
+// 2026-11-28: terms in the proof illustration. A term such as (dirn (line p_b p_c)) becomes
+//   call compute_line { t5_1 p_b p_c }
+//   call compute_dirn { t5_2 t5_1 }
+// and the atom is drawn with t5_2 in place of the term. The procedures compute_<f> are in predicates.gcl.
+
+namespace {
+struct SExp {
+  string head;           // the symbol (function symbol, constant or variable)
+  vector<SExp> args;     // empty for a symbol
+};
+
+void SkipSpaces(const string &s, size_t &i) {
+  while (i < s.size() && isspace((unsigned char)s[i]))
+    i++;
+}
+
+SExp ParseSExp(const string &s, size_t &i) {
+  SExp e;
+  SkipSpaces(s, i);
+  if (i < s.size() && s[i] == '(') {
+    i++;
+    SkipSpaces(s, i);
+    while (i < s.size() && !isspace((unsigned char)s[i]) && s[i] != '(' && s[i] != ')')
+      e.head += s[i++];
+    for (;;) {
+      SkipSpaces(s, i);
+      if (i >= s.size() || s[i] == ')')
+        break;
+      e.args.push_back(ParseSExp(s, i));
+    }
+    if (i < s.size())
+      i++; // ')'
+  } else {
+    while (i < s.size() && !isspace((unsigned char)s[i]) && s[i] != '(' && s[i] != ')')
+      e.head += s[i++];
+  }
+  return e;
+}
+} // namespace
+
+string ProofExport2GCLC_predicates::flattenTerm(const string &smt, const map<string, string> &inst,
+                                                ofstream &outfile, unsigned &counter) {
+  size_t i = 0;
+  SExp e = ParseSExp(smt, i);
+  if (e.args.empty()) {
+    map<string, string>::const_iterator it = inst.find(e.head);
+    if (it != inst.end())
+      return flattenTerm(it->second, map<string, string>(), outfile, counter);
+    return beautify(e.head);
+  }
+  vector<string> names;
+  for (size_t k = 0; k < e.args.size(); k++) {
+    // re-serialise the argument and flatten it
+    string a;
+    function<void(const SExp &)> ser = [&](const SExp &x) {
+      if (x.args.empty()) { a += x.head; return; }
+      a += "(" + x.head;
+      for (const SExp &y : x.args) { a += " "; ser(y); }
+      a += ")";
+    };
+    ser(e.args[k]);
+    names.push_back(flattenTerm(a, inst, outfile, counter));
+  }
+  string name = "t" + to_string(mProofSteps) + "_" + to_string(++counter);
+  outfile << "call compute_" << e.head << " { " << name;
+  for (const string &n : names)
+    outfile << " " << n;
+  outfile << " }" << endl;
+  return name;
+}
+
+// ---------------------------------------------------------------------------------
 
 void ProofExport2GCLC_predicates::OutputProof(ofstream &outfile,
                                               const CLProof &p,
@@ -126,6 +238,8 @@ void ProofExport2GCLC_predicates::OutputProof(ofstream &outfile,
       continue;
 
     vector<pair<string, string>> instantiation = p.GetMP(i).instantiation;
+    map<string, string> inst(instantiation.begin(), instantiation.end());
+    unsigned counter = 0;
     vector<pair<string, string>> new_witnesses = p.GetMP(i).new_witnesses;
     for (size_t j = 0; j != new_witnesses.size(); j++)
       modifyWitnessName(new_witnesses[j].second);
@@ -159,36 +273,10 @@ void ProofExport2GCLC_predicates::OutputProof(ofstream &outfile,
     string soutput;
     for (size_t j = 0; j < ax.GetPremises().GetSize(); j++) {
       const Fact &f = ax.GetPremises().GetElement(j);
-      soutput = "call draw_" + f.GetName() + " { ";
-      for (size_t k = 0; k < f.GetArity(); k++) {
-        bool found_var = false;
-        for (size_t l = 0; l != instantiation.size() && !found_var; l++) {
-          if (instantiation[l].first == f.GetArg(k).ToSMTString()) {
-             Term t;
-             t.ReadSMTlibString(instantiation[l].second);
-             //outfile << "ARG: " << t;
-
-             if (t.IsCompound()) {
-               outfile << "call compute_" + t.GetFunctionSymbol(0) << " { ";
-               outfile << "out" << k << " ";
-               soutput += "out" + itos(k) + " ";
-               for (size_t j = 0; j < t.NumArgs(); j++) {
-                 outfile << t.GetArg(j) + " ";
-               }
-               outfile << " 0 }\n";
-             } else { // not compound term
-               string const_name = instantiation[l].second;
-               const_name = beautify(const_name);
-               soutput += const_name + " ";
-             }
-             found_var = true;
-          }
-        }
-        if (!found_var) { // this is a symbol of a constant
-            soutput += (f.GetArg(k).ToSMTString() + " ");
-        }
-      }
-      soutput += "0 }\n";
+      soutput = "call draw_" + f.GetName() + " {";
+      for (size_t k = 0; k < f.GetArity(); k++)
+        soutput += " " + flattenTerm(f.GetArg(k).ToSMTString(), inst, outfile, counter);
+      soutput += " 0 }\n";
       outfile << soutput;
       soutput.clear();
     }
@@ -197,24 +285,10 @@ void ProofExport2GCLC_predicates::OutputProof(ofstream &outfile,
     if (dnf.GetSize() == 1) {
       for (size_t j = 0; j < dnf.GetElement(0).GetSize(); j++) {
         const Fact &f = dnf.GetElement(0).GetElement(j);
-        soutput += "call draw_" + f.GetName() + " { ";
-        for (size_t k = 0; k < f.GetArity(); k++) {
-
-            if (f.GetArg(k).IsCompound()) {
-                Term t;
-                t.ReadSMTlibString(f.GetArg(k).ToSMTString());
-                outfile << "call compute_" + t.GetFunctionSymbol(0) << " { ";
-                outfile << "out" << k << " ";
-                soutput += "out" + itos(k) + " ";
-                for (size_t j = 0; j < t.NumArgs(); j++) {
-                  outfile << t.GetArg(j) + " ";
-                }
-                outfile << " 0 }\n";
-            } else { // not compound term
-              soutput += beautify(f.GetArg(k).ToSMTString()) + " ";
-            }
-        }
-        soutput += "1 }\n";
+        soutput = "call draw_" + f.GetName() + " {";
+        for (size_t k = 0; k < f.GetArity(); k++)
+          soutput += " " + flattenTerm(f.GetArg(k).ToSMTString(), map<string, string>(), outfile, counter);
+        soutput += " 1 }\n";
         outfile << soutput;
         soutput.clear();
       }
@@ -224,24 +298,10 @@ void ProofExport2GCLC_predicates::OutputProof(ofstream &outfile,
     if (dnf.GetSize() == 1) {
       for (size_t j = 0; j < dnf.GetElement(0).GetSize(); j++) {
         const Fact &f = dnf.GetElement(0).GetElement(j);
-        soutput = "call draw_" + f.GetName() + " { ";
-        for (size_t k = 0; k < f.GetArity(); k++) {
-
-            if (f.GetArg(k).IsCompound()) {
-                Term t;
-                t.ReadSMTlibString(f.GetArg(k).ToSMTString());
-                outfile << "call compute_" + t.GetFunctionSymbol(0) << " { ";
-                outfile << "out" << k << " ";
-                soutput += "out" + itos(k) + " ";
-                for (size_t j = 0; j < t.NumArgs(); j++) {
-                    outfile << t.GetArg(j) + " ";
-                }
-                outfile << " 0 }\n";
-            } else { // not compound term
-                soutput += beautify(f.GetArg(k).ToSMTString()) + " ";
-            }
-        }
-        soutput += "2 }\n";
+        soutput = "call draw_" + f.GetName() + " {";
+        for (size_t k = 0; k < f.GetArity(); k++)
+          soutput += " " + flattenTerm(f.GetArg(k).ToSMTString(), map<string, string>(), outfile, counter);
+        soutput += " 2 }\n";
         outfile << soutput;
         soutput.clear();
       }

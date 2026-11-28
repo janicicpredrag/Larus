@@ -535,7 +535,10 @@ double area(const Point& A, const Point& B, const Point& C)
 
 void printPoint(const string& pointName, const Point& p) 
 {
+    // 2026-11-20: full precision, for the numerical validation of the conjectures
+    std::streamsize prec = cout.precision(17);
     cout << "Point: " << pointName << " = (" << p.x << "," << p.y << ") " << endl;
+    cout.precision(prec);
 }
 
 // -----------------------------------------------------------------------------------------------

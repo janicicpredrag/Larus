@@ -26,6 +26,7 @@ private:
 
     map<string,Point> mInitialPoints;
     map<string,Point> mAllPoints;
+    vector<Point> mFreePoints;   // the free points placed so far in this attempt
     string mGCLC;
 };
 

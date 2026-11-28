@@ -12,6 +12,8 @@ class ProofExport2GCLC_predicates : public ProofExport {
 public:
   ProofExport2GCLC_predicates();
   virtual ~ProofExport2GCLC_predicates();
+  // 2026-11-28: also write a static figure (construction, premises, and the goal in red) to this file
+  void SetStaticFileName(const string &f) { mStaticFileName = f; }
 
 private:
   void OutputFact(ofstream &/*outfile*/, const Fact &/*f*/) {}
@@ -33,6 +35,10 @@ private:
 
   void modifyWitnessName(string w);
   string beautify(string w);
+  // 2026-11-28: a term (SMT-LIB string) as a sequence of GCLC calls compute_<f> { out args }; returns the name of
+  // its value. Variables of the axiom are replaced by their instances (inst).
+  string flattenTerm(const string &smt, const map<string, string> &inst,
+                     ofstream &outfile, unsigned &counter);
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
   stringstream mFunctionParams, mFunctionParamsExists;
@@ -42,6 +48,7 @@ private:
   bool mAnimation;
 
   map<string, CLFormula> mAxioms;
+  string mStaticFileName;
 };
 
 #endif // ProofExport2GCLC_predicates_H

@@ -105,6 +105,7 @@ static const map<string, double> RATIOS = {
 
 bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
     mAllPoints.clear();
+    mFreePoints.clear();
     mGCLC.clear();
     mGCLC += "dim 100 100\n";
     mGCLC += "color 220 220 220\n";
@@ -128,8 +129,24 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
             mGCLC += "% ----- Point " + sA[0] + " := " + t.ToTPTPString() + "\n";
             const string func = t.GetFunctionSymbol(0);
             if (func == FREEPOINT) {
-                A[0].x = 25 + STEP * (int)(50/STEP * ((double)rand() / RAND_MAX));
-                A[0].y = 25 + STEP * (int)(50/STEP * ((double)rand() / RAND_MAX));
+                // a free point is generic: away from the points placed so far and not on a line through
+                // two earlier free points (a premise cut can remove the not_equal or not_collinear
+                // premises that would otherwise reject such a degenerate diagram)
+                for (int tries = 0; tries < 1000; tries++) {
+                    A[0].x = 25 + STEP * (int)(50/STEP * ((double)rand() / RAND_MAX));
+                    A[0].y = 25 + STEP * (int)(50/STEP * ((double)rand() / RAND_MAX));
+                    bool generic = true;
+                    for (const auto& q : mAllPoints)
+                        if (hypot(A[0].x - q.second.x, A[0].y - q.second.y) < 4 * STEP) { generic = false; break; }
+                    for (size_t i = 0; generic && i < mFreePoints.size(); i++)
+                        for (size_t j = i + 1; generic && j < mFreePoints.size(); j++) {
+                            const Point &P = mFreePoints[i], &Q = mFreePoints[j];
+                            double cross = (Q.x - P.x) * (A[0].y - P.y) - (Q.y - P.y) * (A[0].x - P.x);
+                            if (fabs(cross) < 1e-9) generic = false;
+                        }
+                    if (generic) break;
+                }
+                mFreePoints.push_back(A[0]);
                 mGCLC += "color 200 0 0\n";
                 mGCLC += "point " + sA[0] + " " + double2string(A[0].x,2) + " " + double2string(A[0].y,2) + "\n";
 

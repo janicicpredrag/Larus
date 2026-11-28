@@ -520,6 +520,7 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
       if (params.mbGCLCpredicates) {
         ProofExport2GCLC_predicates exisa;
         string sFileName3(OUTPUT_FOLDER + "PROOF" + fileName + "_illustration_predicates.gcl");
+        exisa.SetStaticFileName(OUTPUT_FOLDER + "PROOF" + fileName + "_illustration_static.gcl");
         exisa.ToFile(T, proof, sFileName3, params);
         cout << "Generating illustration ... " << endl << flush;
       }

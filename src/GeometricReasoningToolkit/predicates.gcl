@@ -5,26 +5,20 @@
 	}
 
 	procedure draw_perpendicular { A B C D S } {
-	   color 100 100 100 
 	   drawline A B
 	   drawline C D
-	   color 0 0 0 
 	}
 
 	procedure draw_parallel { A B C D S } {
-	   color 100 100 100 
 	   drawline A B
 	   drawline C D
-	   color 0 0 0 
 	}
 	
 	procedure draw_parallelogram { A B C D S } {
-	   color 100 100 100 
 	   drawline A B
   	   drawline B C
 	   drawline C D
 	   drawline D A	   
-	   color 0 0 0 
 	}
 	
 	procedure draw_collinear { A B C S } {
@@ -32,10 +26,8 @@
 	}
 
 	procedure draw_right_angle { A B C S } {
-	   color 100 100 100 
 	   drawline A B
 	   drawline B C
-	   color 0 0 0 
 	}
 
 
@@ -105,9 +97,7 @@
 
 	% ADGlib predicates used by our Larus proofs
 	procedure draw_circumcenter { O A B C S } {
-	   color 100 100 100
 	   drawcircle O A
-	   color 0 0 0
 	}
 	procedure draw_concyclic { P A B C S } {
 	}
@@ -124,8 +114,114 @@
 	procedure draw_same_orientation { A B C D E F S } {
 	}
 	procedure draw_foot { X Y U Z S } {
-	   color 100 100 100
 	   drawline U Z
 	   drawsegment X Y
-	   color 0 0 0
+	}
+
+	% further predicates of our Larus proofs (2026-11-28)
+	procedure draw_on { P L S } {
+	   drawline L
+	}
+	procedure draw_nonzero { X S } {
+	}
+	procedure draw_simtri { A B C D E F S } {
+	   drawsegment A B
+	   drawsegment B C
+	   drawsegment C A
+	   drawsegment D E
+	   drawsegment E F
+	   drawsegment F D
+	}
+	procedure draw_simtrir { A B C D E F S } {
+	   call draw_simtri { A B C D E F S }
+	}
+	procedure draw_contri { A B C D E F S } {
+	   call draw_simtri { A B C D E F S }
+	}
+	procedure draw_contrir { A B C D E F S } {
+	   call draw_simtri { A B C D E F S }
+	}
+	procedure draw_similar_triangles { A B C D E F S } {
+	   call draw_simtri { A B C D E F S }
+	}
+	procedure draw_same_betweenness { A B C D E F S } {
+	   drawsegment A C
+	   drawsegment D F
+	}
+	procedure draw_between_non_strict { A B C S } {
+	   drawsegment A C
+	}
+	procedure draw_quadrilateral { A B C D S } {
+	   drawsegment A B
+	   drawsegment B C
+	   drawsegment C D
+	   drawsegment D A
+	}
+	procedure draw_square { A B C D S } {
+	   call draw_parallelogram { A B C D S }
+	}
+	procedure draw_rectangle { A B C D S } {
+	   call draw_parallelogram { A B C D S }
+	}
+	procedure draw_same_side { X Y A B S } {
+	   drawline X Y
+	}
+	procedure draw_not_opposite_sides { X Y A B S } {
+	   drawline X Y
+	}
+
+	% function symbols (2026-11-28): Larus writes a term as calls compute_<f> { out args }.
+	% Directions are lines through a fixed point (only the angle matters); numbers are not computed.
+	% The objects of a fact are drawn (in grey) where they are named: the line of a direction, the segment of a length.
+	procedure compute_line { L A B } {
+	   line L A B
+	}
+	procedure compute_dirn { D L } {
+	   point O_dirn 50 50
+	   foot F_dirn O_dirn L
+	   parallel D F_dirn L
+	}
+	procedure compute_rot { R D } {
+	   point O_rot 50 50
+	   foot F_rot O_rot D
+	   perpendicular R F_rot D
+	}
+	procedure compute_fun_midpoint { M A B } {
+	   midpoint M A B
+	}
+	procedure compute_length { X A B } {
+	   drawsegment A B
+	   distance X A B
+	}
+	procedure compute_full_angle { X A B C D } {
+	   drawline A B
+	   drawline C D
+	}
+	procedure compute_signed_ratio { X A B C D } {
+	   drawsegment A B
+	   drawsegment C D
+	}
+	procedure compute_signed_area { X A B C } {
+	   drawsegment A B
+	   drawsegment B C
+	   drawsegment C A
+	}
+	procedure compute_vec { V A B } {
+	   drawsegment A B
+	}
+	procedure compute_full_angle_lines { X D E } {
+	}
+	procedure compute_plus { X Y Z } {
+	}
+	procedure compute_inverse { X Y } {
+	}
+	procedure compute_ratio { X Y Z } {
+	}
+	procedure compute_times { X Y Z } {
+	}
+	procedure compute_reciprocal { X Y } {
+	}
+	procedure compute_negate { X Y } {
+	}
+	procedure compute_vplus { V X Y } {
 	}
