@@ -1,3 +1,4 @@
+#include <initializer_list>
 #include <algorithm>
 #include <iostream>
 #include <string>
@@ -304,10 +305,13 @@ double randomPointOnLine(const Line& l, Point& P)
 
 double randomPointOnCircle(const Point& O, const Point& X, Point& P)
 {
-    double angle = 2 * 3.14159 * ((double)rand() / RAND_MAX);
+    // 2026-12-06: the angle in degrees with 5 decimals, as GCLC gets it, and the exact pi
+    // (with 3.14159 the toolkit's point and GCLC's differed by about 0.002)
+    double deg = round(360 * ((double)rand() / RAND_MAX) * 1e5) / 1e5;
+    double angle = deg * M_PI / 180;
     P.x = O.x + (X.x-O.x)*cos(angle)- (X.y-O.y)*sin(angle);
     P.y = O.y + (X.x-O.x)*sin(angle)+ (X.y-O.y)*cos(angle);
-    return 360*angle/(2 * 3.14159);
+    return deg;
 }
 
 // -----------------------------------------------------------------------------------------------
@@ -325,8 +329,24 @@ void centerOfArcAngle(const Point& X, const Point& Y,
 
 // -----------------------------------------------------------------------------------------------
 
+// 2026-12-06: a random parameter in [lo,hi] that keeps at least minDist away from each value in avoid,
+// e.g. from 0, where the new point would almost coincide with its reference point: a line through two
+// nearly equal points has an ill-defined direction, so GCLC and the toolkit can compute different figures
+static double randomParam(double lo, double hi, std::initializer_list<double> avoid, double minDist = 0.1)
+{
+    for (;;) {
+        double r = lo + (hi - lo) * ((double)rand() / RAND_MAX);
+        bool ok = true;
+        for (double a : avoid) if (fabs(r - a) < minDist) ok = false;
+        r = round(r * 1e5) / 1e5;   // GCLC gets the parameter with 5 decimals: compute with exactly that value
+        if (ok) return r;
+    }
+}
+
+// -----------------------------------------------------------------------------------------------
+
 double randomOnLine(const Point& X, const Point& Y, Point& P) {
-    double r = 3*((double)rand() / RAND_MAX)-2;
+    double r = randomParam(-2, 1, {0, 1});
     P.x = X.x + r * (Y.x - X.x);
     P.y = X.y + r * (Y.y - X.y);
     return r;
@@ -337,7 +357,7 @@ double randomOnLine(const Point& X, const Point& Y, Point& P) {
 // -----------------------------------------------------------------------------------------------
 
 double randomOnParallelLine(const Point& A, const Point& X, const Point& Y, Point& P) {
-    double r = 2*((double)rand() / RAND_MAX);
+    double r = randomParam(0, 2, {0});
     P.x = A.x + r * (Y.x - X.x);
     P.y = A.y + r * (Y.y - X.y);
     return r;
@@ -346,7 +366,7 @@ double randomOnParallelLine(const Point& A, const Point& X, const Point& Y, Poin
 // -----------------------------------------------------------------------------------------------
 
 double randomOnPerpendicularLine(const Point& A, const Point& X, const Point& Y, Point& P) {
-    double r = 2*((double)rand() / RAND_MAX);
+    double r = randomParam(0, 2, {0});
     P.x = A.x + r * (-(Y.y - X.y));
     P.y = A.y + r * (Y.x - X.x);
     return r;
@@ -356,7 +376,7 @@ double randomOnPerpendicularLine(const Point& A, const Point& X, const Point& Y,
 
 double randomOnRayComplement(const Point& X, const Point& Y, Point& P) {
     Point Z;
-    double r = ((double)rand() / RAND_MAX);
+    double r = randomParam(0, 1, {0});
     Z.x = 2*X.x - Y.x;
     Z.y = 2*X.y - Y.y;
     P.x = X.x + r * (Z.x - X.x);
@@ -369,7 +389,7 @@ double randomOnRayComplement(const Point& X, const Point& Y, Point& P) {
 double randomOnAngleRay(const Point& Q, const Point& R, const Point& A, const Point& B, const Point& C, Point& P, int sign) {
     double theta = sign * calculate_angle_ABC(A, B, C);   // 2026-12-05: sign -1 gives the mirrored ray
     Point X = rotate_point(R, Q, theta);
-    double r = ((double)rand() / RAND_MAX);
+    double r = randomParam(0, 1, {0});
     P.x = Q.x + r * (X.x - Q.x);
     P.y = Q.y + r * (X.y - Q.y);
     return r;
@@ -384,7 +404,7 @@ double randomOnSymRay(const Point& A, const Point& B, const Point& C, Point& P) 
 // -----------------------------------------------------------------------------------------------
 
 double randomOnSegmentBisector(const Point& A, const Point& B, Point& P) {
-    double r = 2*((double)rand() / RAND_MAX);
+    double r = randomParam(0, 2, {0});
     P.x = (A.x+B.x)/2 + r * (-(A.y-B.y));
     P.y = (A.y+B.y)/2 + r * (A.x-B.x);
     return r;
@@ -400,7 +420,7 @@ double randomOnAngleBisector(const Point& A, const Point& B, const Point& C, Poi
     Point E;
     E.x = A.x + q * (C.x - A.x);
     E.y = A.y + q * (C.y - A.y);
-    double r = ((double)rand() / RAND_MAX);
+    double r = randomParam(0, 1, {0});
     P.x = B.x + r * (E.x - B.x);
     P.y = B.y + r * (E.y - B.y);
     return r;
