@@ -1,3 +1,5 @@
+#include <fstream>
+#include <regex>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -33,6 +35,11 @@ bool ConstructionPlan::ImportDeclarativeDescription(const CLFormula& theorem, Di
     cout << endl << "Reading definitions... " << endl;
     if (!ReadDefinitions("definitions.p")) {
         cout << endl << "Failed to read the definitions ... " << endl;
+    }
+
+    cout << endl << "Reading symmetries... " << endl;
+    if (!ReadSymmetries("symmetries.p")) {
+        cout << endl << "No symmetries read (symmetries.p missing or empty)." << endl;
     }
 
     cout << endl << "Reading construction rules... " << endl;
@@ -209,6 +216,7 @@ ProcessResult ConstructionPlan::TryProcessSingleInputConstraint() {
         printLog("\nTry to apply definitions/construction rules. ");
         STLFactsDatabase dbase(&mGeometryTheory);
         dbase.AddFact(currentFact);
+        vector<Fact> forms = SymmetricForms(currentFact);
         string sConstant;
         for (size_t j = 0; j < currentFact.GetArity(); j++) {
             mGeometryTheory.AddConstant(currentFact.GetArg(j).ToTPTPString());
@@ -220,17 +228,52 @@ ProcessResult ConstructionPlan::TryProcessSingleInputConstraint() {
         }
         while (mGeometryTheory.MakeNextConstantPermissible(sConstant)) {}
 
-        if (ApplyRule(true, eOnePremiseNoNewVars, dbase)) {
-            printLog("\n\n");
-            mInputConstruction.erase(mInputConstruction.begin() + i);
-            return ProcessResult::ProgressMade;
-        }
+        if (forms.size() <= 1) {
+            if (ApplyRule(true, eOnePremiseNoNewVars, dbase)) {
+                printLog("\n\n");
+                mInputConstruction.erase(mInputConstruction.begin() + i);
+                return ProcessResult::ProgressMade;
+            }
 
-        if (ApplyRule(false, eOnePremiseNoNewVars, dbase) ||
-            ApplyRule(false, eOnePremiseNewVars, dbase)) {
-            printLog("\n\n");
-            mInputConstruction.erase(mInputConstruction.begin() + i);
-            return ProcessResult::ProgressMade;
+            if (ApplyRule(false, eOnePremiseNoNewVars, dbase) ||
+                ApplyRule(false, eOnePremiseNewVars, dbase)) {
+                printLog("\n\n");
+                mInputConstruction.erase(mInputConstruction.begin() + i);
+                return ProcessResult::ProgressMade;
+            }
+        } else {
+            // 2026-12-06: the fact has symmetries: rules outermost (file order), then its equivalent forms;
+            // the first rule that matches some form is applied, so the fact gives exactly one result
+            vector<STLFactsDatabase> dbs;
+            dbs.reserve(forms.size());
+            for (const Fact& g : forms) { dbs.emplace_back(&mGeometryTheory); dbs.back().AddFact(g); }
+            bool applied = false;
+            // only the rules with a premise of the same kind as the fact can match one of its forms
+            auto relevant = [&](const Rule& rule) {
+                for (size_t k = 0; k < rule.mConstraints.GetSize(); k++)
+                    if (rule.mConstraints.GetElement(k).GetName() == currentFact.GetName()) return true;
+                return false;
+            };
+            for (const Rule& rule : mDefinitions) {
+                if (!relevant(rule)) continue;
+                for (auto& db : dbs)
+                    if (ApplyRule(true, eOnePremiseNoNewVars, db, &rule)) { applied = true; break; }
+                if (applied) break;
+            }
+            for (RuleKind kind : {eOnePremiseNoNewVars, eOnePremiseNewVars}) {
+                if (applied) break;
+                for (const Rule& rule : mConstructionRules) {
+                    if (!relevant(rule)) continue;
+                    for (auto& db : dbs)
+                        if (ApplyRule(false, kind, db, &rule)) { applied = true; break; }
+                    if (applied) break;
+                }
+            }
+            if (applied) {
+                printLog("\n\n");
+                mInputConstruction.erase(mInputConstruction.begin() + i);
+                return ProcessResult::ProgressMade;
+            }
         }
 
         printLog("No progress;   \n\n");
@@ -528,7 +571,7 @@ bool ConstructionPlan::AreAllArgumentsFixed(const Fact& fact, size_t startIndex)
 
 // ---------------------------------------------------------------------------------------
 
-bool ConstructionPlan::ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDatabase& db)
+bool ConstructionPlan::ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDatabase& db, const Rule* onlyRule)
 {
     DNFFormula output;
     ConjunctionFormula from;
@@ -539,6 +582,8 @@ bool ConstructionPlan::ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDataba
     const vector<Rule>& rules = (bDefs ? mDefinitions : mConstructionRules);
 
     for (const auto& rule : rules) {
+        if (onlyRule && &rule != onlyRule)
+            continue;
 
         if (eRruleKind == eOnePremiseNoNewVars) {
             if (rule.mConstraints.GetSize() > 1 || rule.mDefPoints.size() != 0)
@@ -618,3 +663,103 @@ bool ConstructionPlan::ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDataba
 }
 
 // -----------------------------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------------------------
+// 2026-12-06: symmetries of facts
+
+// the kind of a fact for symmetries: its name, or for an equation the names of the two sides
+// ('full_angle=full_angle', 'full_angle=_' for a constant on the right); its points in order (inside terms too)
+static string symmetryKind(const Fact& f, vector<string>& points, vector<pair<string,unsigned>>& shape)
+{
+    points.clear(); shape.clear();
+    string kind;
+    for (size_t i = 0; i < f.GetArity(); i++) {
+        const Term& t = f.GetArg(i);
+        if (t.IsCompound()) {
+            if (t.NumFunctionSymbols() != 1) return "";
+            shape.push_back({t.GetFunctionSymbol(0), (unsigned)t.NumArgs()});
+            for (unsigned k = 0; k < t.NumArgs(); k++) points.push_back(t.GetArg(k));
+        } else {
+            shape.push_back({"", 1});
+            points.push_back(t.ToTPTPString());
+        }
+    }
+    if (f.GetName() == EQ_NATIVE_NAME && f.GetArity() == 2)
+        kind = (shape[0].first.empty() ? "_" : shape[0].first) + "=" + (shape[1].first.empty() ? "_" : shape[1].first);
+    else {
+        for (auto& s : shape) if (!s.first.empty()) return "";
+        kind = f.GetName();
+    }
+    return kind;
+}
+
+bool ConstructionPlan::ReadSymmetries(const string& fileName)
+{
+    mSymmetryGroups.clear();
+    ifstream in(fileName);
+    if (!in) return false;
+    stringstream ss; ss << in.rdbuf();
+    string text, line;
+    while (getline(ss, line)) {                       // drop comments
+        size_t p = line.find('%');
+        text += (p == string::npos ? line : line.substr(0, p)) + "\n";
+    }
+    map<string, vector<vector<unsigned>>> gens;
+    regex re("symmetry\\(\\s*'([^']*)'\\s*,\\s*\\[([^\\]]*)\\]\\s*\\)");
+    for (sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it) {
+        vector<unsigned> perm;
+        stringstream ps((*it)[2].str());
+        string x;
+        while (getline(ps, x, ',')) perm.push_back((unsigned)stoul(x));
+        gens[(*it)[1].str()].push_back(perm);
+    }
+    // the group generated by the permutations (closure under composition), the identity first
+    for (auto& [kind, gs] : gens) {
+        size_t n = gs[0].size();
+        vector<unsigned> id(n);
+        for (unsigned k = 0; k < n; k++) id[k] = k;
+        vector<vector<unsigned>> group = {id};
+        set<vector<unsigned>> seen = {id};
+        for (size_t q = 0; q < group.size(); q++)
+            for (auto& g : gs) {
+                if (g.size() != n) continue;
+                vector<unsigned> h(n);
+                for (unsigned k = 0; k < n; k++) h[k] = group[q][g[k]];
+                if (seen.insert(h).second) group.push_back(h);
+            }
+        mSymmetryGroups[kind] = group;
+        cout << "   symmetries of " << kind << ": " << group.size() << " forms" << endl;
+    }
+    return !mSymmetryGroups.empty();
+}
+
+vector<Fact> ConstructionPlan::SymmetricForms(const Fact& f) const
+{
+    vector<string> points;
+    vector<pair<string,unsigned>> shape;
+    string kind = symmetryKind(f, points, shape);
+    auto it = mSymmetryGroups.find(kind);
+    if (kind.empty() || it == mSymmetryGroups.end() || it->second[0].size() != points.size())
+        return {f};
+    vector<Fact> forms;
+    set<string> seen;
+    for (const auto& perm : it->second) {
+        Fact g = f;
+        size_t k = 0;
+        for (size_t i = 0; i < shape.size(); i++) {
+            Term t;
+            if (shape[i].first.empty())
+                t.ReadTPTPString(points[perm[k++]]);
+            else {
+                string s = shape[i].first + "(";
+                for (unsigned a = 0; a < shape[i].second; a++)
+                    s += (a ? "," : "") + points[perm[k++]];
+                t.ReadTPTPString(s + ")");
+            }
+            g.SetArg(i, t);
+        }
+        if (seen.insert(g.ToString()).second)
+            forms.push_back(g);
+    }
+    return forms;
+}

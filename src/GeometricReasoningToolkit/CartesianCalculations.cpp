@@ -515,6 +515,10 @@ bool isBetween(const Point& A, const Point& B, const Point& C)
 {
     if (!isCol(A,B,C))
         return false;
+    // 2026-12-06: strict, as between in ADGlib: B differs from A and from C (with free points on a grid,
+    // a constructed point can fall exactly on an endpoint, e.g. a circle-line intersection)
+    if (isEqual(A,B) || isEqual(B,C))
+        return false;
     return (((A.x <= B.x && B.x <= C.x) || (A.x >= B.x && B.x >= C.x)) &&
             ((A.y <= B.y && B.y <= C.y) || (A.y >= B.y && B.y >= C.y)));
 }

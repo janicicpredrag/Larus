@@ -6,40 +6,34 @@
 %*******************************************************************************
 % --- collinear rules ---
 fof(collinear1, axiom, ![A,B,C] : ((collinear(A,B,C) & B != C) => (on_line(A,B,C)))).
-fof(collinear2, axiom, ![A,B,C] : ((collinear(A,B,C) & A != C) => (on_line(B,A,C)))).
-fof(collinear3, axiom, ![A,B,C] : ((collinear(A,B,C) & A != B) => (on_line(C,A,B)))).
+% collinear2: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% collinear3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- midpoint rules ---
 fof(midpoint1, axiom, ![M,A,B] : ((midpoint(M,A,B)) => (M = fun_midpoint(A,B)))).
 fof(midpoint2, axiom, ![M,A,B] : ((midpoint(M,A,B)) => (A = fun_symmetric(B,M)))).
-fof(midpoint3, axiom, ![M,A,B] : ((midpoint(M,A,B)) => (B = fun_symmetric(A,M)))).
+% midpoint3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- Betweenness rules ---
 fof(between1, axiom, ![A,B,C] : ((between(A,B,C) & B!=C) => (on_line(A,B,C)))).
 fof(between2, axiom, ![A,B,C] : ((between(A,B,C) & A!=C) => (on_line(B,A,C)))).
-fof(between3, axiom, ![A,B,C] : ((between(A,B,C) & B!=A) => (on_line(C,B,A)))).
+% between3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- Perpendicular rules ---
 fof(perp1, axiom, ![A0,A1,A3,O] : ((perpendicular(A0,A1,A0,A3) & O = fun_midpoint(A1,A3)
     & A0 != A1 & A0 != A3 & A1 != A3) => (on_circle(A0,O,A1) ))).
-fof(perp2, axiom, ![A0,A1,A3,O] : ((perpendicular(A0,A1,A1,A3) & O = fun_midpoint(A0,A3)
-    & A0 != A1 & A0 != A3 & A1 != A3) => (on_circle(A0,O,A1) ))).
-fof(perp3, axiom, ![A0,A1,A2,O] : ((perpendicular(A0,A1,A2,A0) & O = fun_midpoint(A1,A2)
-    & A0 != A1 & A0 != A2 & A1 != A2) => (on_circle(A0,O,A1) ))).
-fof(perp4, axiom, ![A0,A1,A2,O] : ((perpendicular(A0,A1,A2,A1) & O = fun_midpoint(A0,A2)
-    & A0 != A1 & A0 != A2 & A1 != A2) => (on_circle(A0,O,A1) ))).
+% perp2: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% perp3: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% perp4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 fof(perp5, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_random_on_perpendicular_from(A1,A2,A3)
     & A0 != A1 & A2 != A3 & O!=A1) => (on_line(A0,A1,O) ))).
-fof(perp6, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_random_on_perpendicular_from(A0,A2,A3)
-    & A0 != A1 & A2 != A3 & O!=A0) => (on_line(A1,A0,O) ))).
-fof(perp7, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_random_on_perpendicular_from(A3,A0,A1)
-    & A0 != A1 & A2 != A3  & O!=A3)  => (on_line(A2,A3,O) ))).
-fof(perp8, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_random_on_perpendicular_from(A2,A0,A1)
-    & A0 != A1 & A2 != A3 & O!=A2) => (on_line(A3,A2,O)))).
+% perp6: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% perp7: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% perp8: removed 2026-12-06 (a form of another rule, see symmetries.p)
                                                                    
 %*******************************************************************************
 % --- Right angle rules ---
@@ -47,39 +41,32 @@ fof(right_angle1, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_midpo
     (on_circle(A1,O,A0) ))).
 fof(right_angle2, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A2) & A1!=O) =>
     (on_line(A0,A1,O) ))).
-fof(right_angle3, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A0) & A1!=O) =>
-    (on_line(A2,A1,O) ))).
+% right_angle3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- Parallel rules ---
 
 fof(parallel1, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_random_on_parallel_from(A1,A2,A3) & A0!=A1 & A2!=A3) =>
     (on_line(A0,A1,O) ))).
-fof(parallel2, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_random_on_parallel_from(A0,A2,A3) & A0!=A1 & A2!=A3) =>
-    (on_line(A1,A0,O) ))).
-fof(parallel3, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_random_on_parallel_from(A3,A0,A1) & A0!=A1 & A2!=A3) =>
-    (on_line(A2,A3,O) ))).
-fof(parallel4, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_random_on_parallel_from(A2,A0,A1) & A0!=A1 & A2!=A3) =>
-    (on_line(A3,A2,O) ))).
+% parallel2: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% parallel3: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% parallel4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- cong rules ---
 
 fof(cong1, axiom, ![A0,A1,A3,M,P] : ((cong(A0,A1,A0,A3) & M = fun_midpoint(A1,A3) & P = fun_random_on_segment_bisector(A1,A3))
     => (on_line(A0,M,P)))).
-fof(cong2, axiom, ![A0,A1,A2,M,P] : ((cong(A0,A1,A2,A0) & M = fun_midpoint(A1,A2) & P = fun_random_on_segment_bisector(A1,A2))
-    => (on_line(A0,M,P) ))).
-fof(cong3, axiom, ![A0,A1,A2,M,P] : ((cong(A1,A0,A2,A0) & M = fun_midpoint(A1,A2) & P = fun_random_on_segment_bisector(A1,A2))
-    => (on_line(A0,M,P) ))).
-fof(cong4, axiom, ![A0,A1,A2,M,P] : ((cong(A1,A0,A0,A2) & M = fun_midpoint(A1,A2) & P = fun_random_on_segment_bisector(A1,A2))
-    => (on_line(A0,M,P) ))).
+% cong2: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong3: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong5, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
-fof(cong6, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A3,A0,A1)))).
-fof(cong7, axiom, ![A0,A1,A2] : ((cong(A0,A1,A2,A1) ) => (on_circle(A0,A1,A2)))).
+% cong6: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong7: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong8, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A2,A3,A1)) => (on_circle(A0,A1,T) ))).
-fof(cong9, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A2,A3,A0)) => (on_circle(A1,A0,T) ))).
-fof(cong10, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A0,A1,A3)) => (on_circle(A2,A3,T) ))).
-fof(cong11, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A0,A1,A2)) => (on_circle(A3,A2,T) ))).
+% cong9: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong10: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong11: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
 % --- cong_angles rules ---
@@ -87,27 +74,17 @@ fof(cong11, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A0
 fof(cong_angles1, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
     & O = fun_center_of_arc_angle(A0,A2,A3,A4,A5) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
     => (on_circle(A1,O,A0) ))).
-fof(cong_angles2, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
-    & O = fun_center_of_arc_angle(A3,A5,A0,A1,A2) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
-    => (on_circle(A4,O,A3) ))).
+% cong_angles2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles3, axiom, ![A0,A1,A2,A4,O] : ((congruent_angles(A0,A1,A2,A0,A4,A2) 
     & O = fun_center_of_arc_angle(A0,A2,A0,A4,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & same_side(A0,A2,A1,A4)) 
     => (on_circle(A1,O,A0) ))).
-fof(cong_angles4, axiom, ![A0,A1,A2,A4,O] : ((congruent_angles(A0,A1,A2,A0,A4,A2) 
-    & O = fun_center_of_arc_angle(A0,A2,A0,A1,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & same_side(A0,A2,A1,A4)) 
-    => (on_circle(A1,O,A0) ))).
+% cong_angles4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles5, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
     & O = fun_random_on_angle_ray(A1,A2,A3,A4,A5) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
     => (on_line(A0,A1,O) ))).
-fof(cong_angles6, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
-    & O = fun_random_on_angle_ray(A1,A0,A5,A4,A3) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
-    => (on_line(A2,A1,O) ))).
-fof(cong_angles7, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
-    & O = fun_random_on_angle_ray(A4,A5,A0,A1,A2) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
-    => (on_line(A3,A4,O) ))).
-fof(cong_angles8, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
-    & O = fun_random_on_angle_ray(A4,A3,A2,A1,A0) & A0!=A1 & A2!=A1 & A3!=A4 & A5!=A4) 
-    => (on_line(A5,A4,O) ))).
+% cong_angles6: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong_angles7: removed 2026-12-06 (a form of another rule, see symmetries.p)
+% cong_angles8: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles9, axiom, ![A0,A1,A2,A5,O] : ((congruent_angles(A0,A1,A2,A2,A1,A5) 
     & O = fun_random_on_angle_bisector(A0,A1,A5) & A0!=A1 & A2!=A1 & A5!=A1) 
     => (on_line(A2,A1,O) ))).
@@ -151,9 +128,9 @@ fof(midpoint11f, axiom, ![A1,B1,C1,M,A2,B2,C2] : ((on_line(B1,A1,C1) & midpoint(
 
 % full_angle(A,B,C,D) = K with an angle constant K (deg_<n>): the missing point lies on a line at the angle K
 fof(angle_value1, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction(A,B,C,K)) => (on_line(D,C,X) & full_angle_val(A,B,C,D,K)))).
-fof(angle_value2, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction(A,B,D,K)) => (on_line(C,D,X) & full_angle_val(A,B,C,D,K)))).
+% angle_value2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(angle_value3, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,A,K)) => (on_line(B,A,X) & full_angle_val(A,B,C,D,K)))).
-fof(angle_value4, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,B,K)) => (on_line(A,B,X) & full_angle_val(A,B,C,D,K)))).
+% angle_value4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 % ratio(length(A,B),length(C,D)) = K with a ratio constant K (r_<p>_<q>): the missing point lies on a circle
 fof(ratio_value1, axiom, ![A,B,C,D,K,X] : ((ratio(length(A,B),length(C,D)) = K & X = fun_scaled_translate(C,D,A,K)) => (on_circle(B,A,X) & ratio_val(A,B,C,D,K)))).

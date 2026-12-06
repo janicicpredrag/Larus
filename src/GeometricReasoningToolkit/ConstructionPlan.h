@@ -30,7 +30,13 @@ private:
 
     bool D2P();
     ProcessResult TryProcessSingleInputConstraint();
-    bool ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDatabase& db);
+    bool ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDatabase& db, const Rule* onlyRule = nullptr);
+
+    // 2026-12-06: symmetries of facts, declared in symmetries.p (permutations of the points of a fact);
+    // a fact matches a rule also in each equivalent form, the first rule (in file order) that matches some form wins
+    bool ReadSymmetries(const string& fileName);
+    vector<Fact> SymmetricForms(const Fact& f) const;
+    map<string, vector<vector<unsigned>>> mSymmetryGroups;
 
     bool CompressPairOfLocationConstraintsToFunctionalForm();
     bool CombineTwoLocationConstraintsToFunctionalForm(const string& P, const Fact& fact1, const Fact& fact2, Fact& result);
