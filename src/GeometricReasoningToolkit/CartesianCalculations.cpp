@@ -366,8 +366,8 @@ double randomOnRayComplement(const Point& X, const Point& Y, Point& P) {
 
 // -----------------------------------------------------------------------------------------------
 
-double randomOnAngleRay(const Point& Q, const Point& R, const Point& A, const Point& B, const Point& C, Point& P) {
-    double theta = calculate_angle_ABC(A, B, C);
+double randomOnAngleRay(const Point& Q, const Point& R, const Point& A, const Point& B, const Point& C, Point& P, int sign) {
+    double theta = sign * calculate_angle_ABC(A, B, C);   // 2026-12-05: sign -1 gives the mirrored ray
     Point X = rotate_point(R, Q, theta);
     double r = ((double)rand() / RAND_MAX);
     P.x = Q.x + r * (X.x - Q.x);
@@ -509,12 +509,11 @@ bool isEqual(const Point& A, const Point& B)
 // -----------------------------------------------------------------------------------------------
 
 bool onOppositeSides(const Point& A, const Point& B, const Point& X, const Point& Y) {
-    Line l1, l2;
-    Point P;
-    line(A,B,l1);
-    line(X,Y,l2);
-    linesIntersection(l1,l2,P);
-    return isBetween(X,P,Y);
+    // 2026-12-05: by the signs of the oriented areas ABX and ABY; the former version intersected the
+    // lines AB and XY and failed ("No intersection!") whenever XY is parallel to AB
+    double sx = (B.x - A.x) * (X.y - A.y) - (B.y - A.y) * (X.x - A.x);
+    double sy = (B.x - A.x) * (Y.y - A.y) - (B.y - A.y) * (Y.x - A.x);
+    return sx * sy < 0;
 }
 
 // -----------------------------------------------------------------------------------------------

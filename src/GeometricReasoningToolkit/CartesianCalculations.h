@@ -49,7 +49,7 @@ double randomOnPerpendicularLine(const Point& A, const Point& X, const Point& Y,
 double randomOnSegmentBisector(const Point& A, const Point& B, Point& P);
 double randomOnAngleBisector(const Point& A, const Point& B, const Point& C, Point& P);
 double randomOnRayComplement(const Point& X, const Point& Y, Point& P);
-double randomOnAngleRay(const Point& Q, const Point& R, const Point& A, const Point& B, const Point& C, Point& P);
+double randomOnAngleRay(const Point& Q, const Point& R, const Point& A, const Point& B, const Point& C, Point& P, int sign = 1);
 double angleConstant(const std::string& k);
 void rotateDirection(const Point& A, const Point& B, const Point& C, double degrees, Point& P);
 double fullAngleDegrees(const Point& A, const Point& B, const Point& C, const Point& D);

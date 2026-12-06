@@ -172,6 +172,15 @@ ProcessResult ConstructionPlan::TryProcessSingleInputConstraint() {
             r = ProcessResult::ProgressMade;
             continue;
         }
+        // 2026-12-06: an equality of angles whose points are all fixed is not overconstrained: it is checked in the
+        // diagram (e.g. the third angle bisector through the incentre given by two of them)
+        if (currentFact.GetName() == CONG_ANGLES && AreAllArgumentsFixed(currentFact, 0)) {
+            printLog(" Yes (congruent angles with all points fixed), move to NDGs.\n");
+            mNDGs.insert(currentFact);
+            mInputConstruction.erase(mInputConstruction.begin() + i);
+            r = ProcessResult::ProgressMade;
+            continue;
+        }
         printLog("No;   ");
 
         printLog("\nDoes constraint gives a point by functional term with fixed points? ");

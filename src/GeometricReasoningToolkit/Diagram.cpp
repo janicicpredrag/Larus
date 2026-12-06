@@ -242,10 +242,19 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
                 mGCLC += "drawline " + sA[1] + " " + sA[0] + "\n";
 
             } else if (func == FUN_RAND_ON_ANG_RAY) {
-                double r = randomOnAngleRay(A[1], A[2], A[5], A[4], A[3],  A[0]);
+                // 2026-12-05: the ray on either side, chosen at random in each attempt, so that the order
+                // and orientation conditions checked afterwards can be met
+                int sign = (rand() % 2) ? 1 : -1;
+                double r = randomOnAngleRay(A[1], A[2], A[5], A[4], A[3],  A[0], sign);
                 mGCLC += "color 220 220 220\n";
-                mGCLC += "angle_o __phi " + sA[5] + " " + sA[4] + " " + sA[3] + "\n";
-                mGCLC += "rotate __P " + sA[1] + " __phi " + sA[2] + "\n";
+                if (sign > 0) {
+                    mGCLC += "angle_o __phi " + sA[5] + " " + sA[4] + " " + sA[3] + "\n";
+                    mGCLC += "rotate __P " + sA[1] + " __phi " + sA[2] + "\n";
+                } else {   // GCLC expressions do not accept names beginning with an underscore
+                    mGCLC += "angle_o phiray " + sA[5] + " " + sA[4] + " " + sA[3] + "\n";
+                    mGCLC += "expression phirayneg { -phiray }\n";
+                    mGCLC += "rotate __P " + sA[1] + " phirayneg " + sA[2] + "\n";
+                }
                 mGCLC += "towards " + sA[0] + " " + sA[1] + " __P " + double2string(r,5) + "\n";
                 mGCLC += "drawline " + sA[1] + " " + sA[0] + "\n";
 
@@ -358,11 +367,14 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
                 line(A[4], A[5], l);
                 Circle c;
                 circle(A[2], A[3], c);
-                lineCircleIntersection(l,c, A[1], A[0]);
+                bool bSwap = (rand() % 2);   // 2026-12-05: either intersection point, at random
+                if (bSwap) lineCircleIntersection(l,c, A[0], A[1]);
+                else       lineCircleIntersection(l,c, A[1], A[0]);
                 mGCLC += "color 220 220 220\n";
                 mGCLC += "line l " + sA[4] + " " + sA[5] + "\n";
                 mGCLC += "circle c " + sA[2] + " " + sA[3] + "\n";
-                mGCLC += "intersec2 " + sA[1] + " " + sA[0] + " l c\n";
+                if (bSwap) mGCLC += "intersec2 " + sA[0] + " " + sA[1] + " l c\n";
+                else       mGCLC += "intersec2 " + sA[1] + " " + sA[0] + " l c\n";
                 mGCLC += "drawline " + sA[4] + " " + sA[5] + "\n";
                 mGCLC += "drawcircle c \n";
                 AddPoint(sA[0], A[0]);
@@ -373,11 +385,14 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
                 Circle c1, c2;
                 circle(A[2], A[3], c1);
                 circle(A[4], A[5], c2);
-                circleCircleIntersection(c1, c2, A[0], A[1]);
+                bool bSwap = (rand() % 2);   // 2026-12-05: either intersection point, at random
+                if (bSwap) circleCircleIntersection(c1, c2, A[1], A[0]);
+                else       circleCircleIntersection(c1, c2, A[0], A[1]);
                 mGCLC += "color 220 220 220\n";
                 mGCLC += "circle c1 " + sA[4] + " " + sA[5] + "\n";
                 mGCLC += "circle c2 " + sA[2] + " " + sA[3] + "\n";
-                mGCLC += "intersec2 " + sA[0] + " " + sA[1] + " c1 c2\n";
+                if (bSwap) mGCLC += "intersec2 " + sA[1] + " " + sA[0] + " c1 c2\n";
+                else       mGCLC += "intersec2 " + sA[0] + " " + sA[1] + " c1 c2\n";
                 mGCLC += "drawcircle c1 \n";
                 mGCLC += "drawcircle c2 \n";
                 AddPoint(sA[0], A[0]);
@@ -487,6 +502,10 @@ bool Diagram::VerifyConditions(const set<Fact> &ndgs) {
             double d2 = (A[4].x-A[3].x)*(A[5].x-A[3].x) + (A[4].y-A[3].y)*(A[5].y-A[3].y);
             if (!(d1*d2 > 0))
                 throw runtime_error("same_angle_type not met!");
+
+        } else if (it->GetName() == CONG_ANGLES) {   // 2026-12-06: unsigned angles A0A1A2 and A3A4A5 equal
+            if (!areEqAngles(A[0], A[1], A[2], A[3], A[4], A[5]))
+                throw runtime_error("congruent angles not met!");
 
         } else if (isNotPerp(it->GetName()) || isNegParallel(it->GetName())) {
             if (it->GetName() == NEG_COLL4) {
