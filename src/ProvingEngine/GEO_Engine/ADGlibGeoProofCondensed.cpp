@@ -134,6 +134,22 @@ string words(const Fc& f) {   // a fact in words, as in the statement
     if (p == QUADRILATERAL && n == 4) return m(cat(0, 4)) + " is a quadrilateral";
     if (p == RIGHT_ANGLE && n == 3) return m("\\angle " + cat(0, 3)) + " is a right angle";
     if (p == HARMONIC && n == 4) return m(x[0]) + ", " + m(x[1]) + "; " + m(x[2]) + ", " + m(x[3]) + " form a harmonic range";
+    // ADGlib's non-degeneracy, order and orientation predicates (as in the paper's table of predicates)
+    if (p == NEG_EQ && n == 2) return m(x[0] + " \\neq " + x[1]);
+    if (p == NEG_COLL && n == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are not collinear";
+    if (p == NEG_COLL4 && n == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " are not all collinear";
+    if (p == NEG_PARALLEL && n == 4) return m(x[0] + x[1] + " \\nparallel " + x[2] + x[3]);
+    if (p == NEG_PERP && n == 4) return m(x[0] + x[1] + " \\not\\perp " + x[2] + x[3]);
+    if (p == NONZERO && n == 1) return "the length " + m(x[0]) + " is not zero";
+    if (p == ON_OPP_SIDES && n == 4) return m(x[2]) + ", " + m(x[3]) + " lie on opposite sides of " + m(x[0] + x[1]);
+    if (p == "not_opposite_sides" && n == 4) return m(x[2]) + ", " + m(x[3]) + " do not lie on opposite sides of " + m(x[0] + x[1]);
+    if (p == ON_SAME_SIDE && n == 4) return m(x[2]) + ", " + m(x[3]) + " lie on the same side of " + m(x[0] + x[1]);
+    if (p == TRIANGLE && n == 3) return m(cat(0, 3)) + " is a non-degenerate triangle";
+    if ((p == BETWEEN_4 || p == BETWEEN4) && n == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " lie on a line in this order";
+    if (p == BETWEEN_NON_STRICT && n == 3) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]);
+    if (n == 6 && p == SAME_ORIENTATION) return "triangles " + m(cat(0, 3)) + " and " + m(cat(3, 6)) + " have the same orientation";
+    if (n == 6 && p == SAME_BETWEENNESS) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]) + " exactly when " + m(x[4]) + " lies between " + m(x[3]) + " and " + m(x[5]);
+    if (n == 6 && p == SAME_ANGLE_TYPE) return "angles " + m("\\angle " + x[1] + x[0] + x[2]) + " and " + m("\\angle " + x[4] + x[3] + x[5]) + " are both acute, both right or both obtuse";
     string r = "\\mathit{" + esc(p) + "}(";
     for (size_t i = 0; i < n; i++) r += (i ? ", " : "") + x[i];
     return m(r + ")");
