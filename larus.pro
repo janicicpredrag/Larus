@@ -29,7 +29,15 @@ SOURCES += src/main.cpp \
     src/ProvingEngine/URSA_Engine/URSA_ProvingEngine.cpp \
     src/ProvingEngine/STL_Engine/STL_ProvingEngine.cpp \
     src/ProvingEngine/STL_Engine/STL_FactsDatabase.cpp \
+    src/ProvingEngine/GEO_Engine/Geo_ProvingEngine.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibProverData.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProver.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProof.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
     src/ProofExport/ProofExport2Coq.cpp \
+    src/ProofExport/ProofExport2CoqPlain.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.cpp \
     src/ProofExport/ProofExport2Isabelle.cpp \
     src/ProofExport/ProofExport2LaTeX.cpp \
     src/ProofExport/ProofExport2GCLC.cpp \
@@ -55,9 +63,17 @@ HEADERS += \
     src/ProvingEngine/ProvingEngine.h \
     src/ProvingEngine/URSA_Engine/URSA_ProvingEngine.h \
     src/ProvingEngine/STL_Engine/STL_FactsDatabase.h \
+    src/ProvingEngine/GEO_Engine/Geo_ProvingEngine.h \
+    src/ProvingEngine/GEO_Engine/ADGlibProverData.h \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProver.h \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProof.h \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.h \
+    src/ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.h \
     src/ProvingEngine/STL_Engine/STL_ProvingEngine.h \
     src/ProofExport/ProofExport.h \
     src/ProofExport/ProofExport2Coq.h \
+    src/ProofExport/ProofExport2CoqPlain.h \
+    src/ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h \
     src/ProofExport/ProofExport2Isabelle.h \
     src/ProofExport/ProofExport2LaTeX.h \
     src/ProofExport/ProofExport2GCLC.h \
@@ -66,9 +82,15 @@ HEADERS += \
     src/ProofExport/ProofExport2Mizar.h \
     src/ProofExport/ProofExport2Text.h \
     src/GeometricReasoningToolkit/Declarative2Procedural.h \
-    src/GeometricReasoningToolkit/ADGLib_signature.h \
+    src/ProvingEngine/GEO_Engine/ADGLib_signature.h \
     src/hammering.h \
     src/import.h
 
 DISTFILES += \
-    README.md
+    README.md \
+    src/ProvingEngine/GEO_Engine/data/definitions.p \
+    src/ProvingEngine/GEO_Engine/data/construction_rules.p \
+    src/ProvingEngine/GEO_Engine/data/symmetries.p \
+    src/ProvingEngine/GEO_Engine/data/pair_rules.p \
+    src/ProvingEngine/GEO_Engine/data/predicates.gcl \
+    src/ProvingEngine/GEO_Engine/data/embed.py

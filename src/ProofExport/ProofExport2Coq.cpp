@@ -1,3 +1,4 @@
+#include <functional>
 #include <sstream>
 #include "ProofExport2Coq.h"
 #include "CLProof/CLProof.h"
@@ -225,6 +226,7 @@ void ProofExport2Coq::OutputPrologue(ofstream &outfile, Theory &T,
     }
     outfile << "." << endl;
   }
+  mpTheorem = &p;
   outfile << "intros." << endl;
   if (p.GetByRefutation())
     outfile << "intro." << endl;
@@ -298,7 +300,8 @@ void ProofExport2Coq::OutputProof(ofstream &outfile, const CLProof &p,
       outfile << "));auto)";
     } else if (p.GetMP(i).axiomName.find("eqnative") != std::string::npos ||
                p.GetMP(i).axiomName.find("EqSub") != std::string::npos ||
-               p.GetMP(i).axiomName.find("eq_sym") != std::string::npos) {
+               p.GetMP(i).axiomName.find("eq_sym") != std::string::npos ||
+               p.GetMP(i).axiomName == "eq_refl" || p.GetMP(i).axiomName == "eq_trans") {
       // congruence alone cannot redo a premise that Larus inlined by an axiom
       outfile << "by (congruence || inline_lemma_solver)";
     } else {
@@ -366,11 +369,85 @@ void ProofExport2Coq::OutputProofEnd(ofstream &outfile, const CaseSplit *cs,
 // ---------------------------------------------------------------------------------
 
 void ProofExport2Coq::OutputProofEnd(ofstream &outfile,
-                                     const ByAssumption * /* ba */,
+                                     const ByAssumption *ba,
                                      unsigned level) {
   //  outfile << "from ";
   //  OutputConjFormula(outfile, ba->GetConjunctionFormula());
-  outfile << Indent(level) << "conclude." << endl;
+  // a goal with exists and the ground facts that prove it (as given by the GEO engine): the witnesses explicitly,
+  // as conclude takes the first fitting assumption for each
+  string w = mpTheorem ? Witnesses(*mpTheorem, ba->GetConjunctionFormula()) : "";
+  outfile << Indent(level) << w << "conclude." << endl;
+}
+
+// ---------------------------------------------------------------------------------
+
+// the variables of the SMT-lib term s replaced (by s1, then s2)
+static string Subst(const string &s, const map<string, string> &s1, const map<string, string> &s2) {
+  string out, tok;
+  auto flush = [&]() {
+    if (tok.empty()) return;
+    auto a = s1.find(tok), b = s2.find(tok);
+    out += a != s1.end() ? a->second : b != s2.end() ? b->second : tok;
+    tok.clear();
+  };
+  for (char c : s) {
+    if (c == '(' || c == ')' || c == ' ') { flush(); out += c; }
+    else tok += c;
+  }
+  flush();
+  return out;
+}
+
+// ---------------------------------------------------------------------------------
+
+// "exists t1, .., tn; " if the facts f are an instance of a disjunct of the goal of the theorem (with exists); otherwise ""
+string ProofExport2Coq::Witnesses(const CLProof &p, const ConjunctionFormula &f) {
+  const CLFormula &th = p.GetTheorem();
+  size_t n = th.GetNumOfExistVars();
+  if (n == 0 || f.GetSize() == 0) return "";
+  set<string> ex;
+  for (size_t i = 0; i < n; i++) ex.insert(th.GetExistVar(i));
+  for (size_t i = 0; i < f.GetSize(); i++)   // only ground facts (Larus's own proofs give the goal with its variables)
+    for (size_t j = 0; j < f.GetElement(i).GetArity(); j++)
+      if (ex.count(f.GetElement(i).GetArg(j).ToSMTString())) return "";
+  map<string, string> inst = p.GetInstantiation();
+  const DNFFormula &g = th.GetGoal();
+  for (size_t d = 0; d < g.GetSize(); d++) {
+    const ConjunctionFormula &c = g.GetElement(d);
+    map<string, string> b;   // exists variable -> term
+    // the facts of the disjunct, one by one, matched to f (a variable as a whole argument)
+    function<bool(size_t)> match = [&](size_t i) -> bool {
+      if (i == c.GetSize()) return true;
+      const Fact &pat = c.GetElement(i);
+      for (size_t k = 0; k < f.GetSize(); k++) {
+        const Fact &h = f.GetElement(k);
+        if (h.GetName() != pat.GetName() || h.GetArity() != pat.GetArity()) continue;
+        map<string, string> saved = b;
+        bool ok = true;
+        for (size_t j = 0; j < pat.GetArity() && ok; j++) {
+          string a = pat.GetArg(j).ToSMTString(), v = h.GetArg(j).ToSMTString();
+          auto u = inst.find(a);
+          if (u != inst.end()) ok = u->second == v;
+          else if (ex.count(a)) {
+            auto e = b.find(a);
+            if (e == b.end()) b[a] = v; else ok = e->second == v;
+          } else ok = Subst(a, inst, b) == v;   // a term: the variables bound so far substituted
+        }
+        if (ok && match(i + 1)) return true;
+        b = saved;
+      }
+      return false;
+    };
+    if (!match(0)) continue;
+    string s = "exists ";
+    for (size_t i = 0; i < n; i++) {
+      auto e = b.find(th.GetExistVar(i));
+      if (e == b.end()) return "";
+      s += (i ? ", " : "") + beautify(e->second);
+    }
+    return s + "; ";
+  }
+  return "";
 }
 
 // ---------------------------------------------------------------------------------

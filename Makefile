@@ -7,6 +7,7 @@ MODE ?= release
 CXX      ?= g++
 CXXFLAGS ?=
 LDFLAGS  ?=
+LDLIBS   := -pthread
 
 BASE_FLAGS := -std=c++17 -Wall -Wextra -Isrc
 
@@ -45,7 +46,15 @@ SOURCES := main.cpp \
            ProvingEngine/URSA_Engine/URSA_ProvingEngine.cpp \
            ProvingEngine/STL_Engine/STL_ProvingEngine.cpp \
            ProvingEngine/STL_Engine/STL_FactsDatabase.cpp \
+           ProvingEngine/GEO_Engine/Geo_ProvingEngine.cpp \
+           ProvingEngine/GEO_Engine/ADGlibProverData.cpp \
+           ProvingEngine/GEO_Engine/ADGlibGeoProver.cpp \
+           ProvingEngine/GEO_Engine/ADGlibGeoProof.cpp \
+           ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.cpp \
+           ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
            ProofExport/ProofExport2Coq.cpp \
+           ProofExport/ProofExport2CoqPlain.cpp \
+           ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.cpp \
            ProofExport/ProofExport2Isabelle.cpp \
            ProofExport/ProofExport2LaTeX.cpp \
            ProofExport/ProofExport2GCLC.cpp \
@@ -64,12 +73,12 @@ DEPS    := $(OBJECTS:%.o=%.d)
 ENGINES ?= stl
 
 # --- Targets ---
-.PHONY: all debug asan toolkit coq check clean help
+.PHONY: all debug asan toolkit coq check clean help geo-data
 
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
-	$(CXX) $(OBJECTS) -o $@ $(LDFLAGS)
+	$(CXX) $(OBJECTS) -o $@ $(LDFLAGS) $(LDLIBS)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.cpp
 	@mkdir -p $(dir $@)
@@ -85,6 +94,11 @@ asan:
 
 toolkit:
 	$(MAKE) -C $(SRCDIR)/$(TOOLKIT)
+
+# The rule files of the geo engine's figure module (src/ProvingEngine/GEO_Engine/data) compiled into Larus: run after
+# changing one of them (it rewrites ADGlibProverData.cpp).
+geo-data:
+	python3 $(SRCDIR)/ProvingEngine/GEO_Engine/data/embed.py
 
 # Compiles only the tactics; generated proofs in proofs/ are left alone.
 coq:
@@ -102,5 +116,6 @@ help:
 	@echo "make asan       build ./larus-asan (address + UB sanitizers)"
 	@echo "make toolkit    build the geometric reasoning toolkit"
 	@echo "make coq        compile the Coq tactics needed by -vcoq"
+	@echo "make geo-data   compile the changed rule files of the geo figures (GEO_Engine/data) into Larus"
 	@echo "make check      run the smoke tests (ENGINES=\"stl smtbv\" to choose)"
 	@echo "make clean      remove objects and binaries"

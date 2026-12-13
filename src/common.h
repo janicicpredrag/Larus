@@ -27,6 +27,7 @@ enum PROVING_ENGINE {
   eSMTUFLIA_ProvingEngine,
   eSMTUFBV_ProvingEngine,
   eMiniZinc,
+  eGEO_ProvingEngine,
   eNumberOfProvingEngines
 };
 
@@ -88,8 +89,8 @@ const bool DEFAULT_SHORTEST_PROOF = false;
 const bool DEFAULT_EXACT_LENGTH = false;
 const bool DEFAULT_SIMP = true;
 const bool DEFAULT_NEEDS_CASE_SPLITS = true;
-const string DEFAULT_HAMMER = "vampire --mode casc --cores 0 --proof tptp --output_mode ucore --output_axiom_names on # "; //
-const string DEFAULT_HAMMER_FOR_ABDUCTS = "vampire --mode casc --cores 0 --proof tptp --output_mode ucore --output_axiom_names on # "; //
+const string DEFAULT_HAMMER = "vampire --mode casc --cores 0 --proof tptp --output_mode ucore # "; //
+const string DEFAULT_HAMMER_FOR_ABDUCTS = "vampire --mode casc --cores 0 --proof tptp --output_mode ucore # "; //
 const unsigned DEFAULT_VAMPIRE_TIME_LIMIT = 18;
 const bool DEFAULT_INLINE_AXIOMS = true;
 const unsigned DEFAULT_NUMBER_OF_ABDUCTS = 0;
@@ -117,6 +118,9 @@ typedef struct proverParams {
   bool mbNativeEQ = DEFAULT_NATIVE_EQ;
   bool mbNativeEQsub = DEFAULT_NATIVE_EQ_SUB;
   bool mbCoq = DEFAULT_COQ;
+  bool mbCoqPlain = false;   // -vcoqplain: Rocq export without libraries
+  bool mbADGlib = false;     // the conjecture includes ADGlib axioms (set by the reader)
+  bool mbNoProof = false;    // -noproof: only proving, no proof files
   bool mbIsa = DEFAULT_ISA;
   string sIsaLarusFolder;
   bool mbMizar = DEFAULT_MIZAR;

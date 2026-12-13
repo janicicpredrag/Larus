@@ -9,7 +9,7 @@ include_directories(..)
 
 add_executable(GeomtricReasoningToolkit
     main.cpp
-    ADGLib_signature.h
+    ../ProvingEngine/GEO_Engine/ADGLib_signature.h
     Utils.h
     Utils.cpp
     ConstructionRules.h

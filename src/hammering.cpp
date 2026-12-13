@@ -78,7 +78,8 @@ VampireReturnValue FilterOutNeededAxioms(vector<pair<CLFormula, string>> &axioms
               bProofStarted = true;
 
           if (ss != "" && ss.at(0) != '%' && bProofStarted &&
-              ss.find(it->second + ")") != std::string::npos)
+              (ss.find("," + it->second + ")") != std::string::npos ||    // file('f',name)
+               ss.find("'" + it->second + "')") != std::string::npos))   // file('f','name') (Vampire 5.1)
             neededAxioms.push_back(it->second);
         }
       } else {

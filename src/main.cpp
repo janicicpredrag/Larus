@@ -29,6 +29,11 @@ int main(int argc, char **argv) {
   string inputFileName;
   for (int i = 1; i < argc; i++) {
 
+    if (!strcmp(argv[i], "-noproof")) {
+      params.mbNoProof = true;
+      continue;
+    }
+
     // choosing input format
     if (argv[i][0] == '-' && argv[i][1] == 'f') {
       if (!strcmp(argv[i] + 2, "tptp"))
@@ -55,6 +60,8 @@ int main(int argc, char **argv) {
     else if (argv[i][0] == '-' && argv[i][1] == 'v') {
       if (!strcmp(argv[i] + 2, "coq"))
         params.mbCoq = true;
+      else if (!strcmp(argv[i] + 2, "coqplain"))
+        params.mbCoqPlain = true;
       else if (!strcmp(argv[i] + 2, "mizar"))
         params.mbMizar = true;
       else if (!strcmp(argv[i] + 2, "isa")) {
@@ -190,7 +197,7 @@ int main(int argc, char **argv) {
       if (strlen(argv[i] + 2) == 0) {
         params.msHammerInvoke = DEFAULT_HAMMER;
       } else {
-        // for instance: -r"vampire --proof tptp --cores 4 --output_mode ucore --output_axiom_names on # "
+        // for instance: -r"vampire --proof tptp --cores 4 --output_mode ucore # "
         // for instance: -r"tptp_to_ladr < # | prover9 2> /dev/null "
         // for instance: -r"eprover --auto -p # "
         // for instance: -r"eprover --auto-schedule # "
@@ -223,6 +230,8 @@ int main(int argc, char **argv) {
 
       else if (!strcmp(argv[i] + 2, "minizinc"))
         params.eEngine = eMiniZinc;
+      else if (!strcmp(argv[i] + 2, "geo"))
+        params.eEngine = eGEO_ProvingEngine;
 
       else {
         wrongInput = true;
@@ -314,6 +323,7 @@ int main(int argc, char **argv) {
     if ((rv = SetUpAxioms(params, T, theorem, theoremName)) == eOK) {
 
       if (params.eEngine != eSMTUFBV_ProvingEngine &&
+          params.eEngine != eGEO_ProvingEngine &&
           (T.hasFunctionSymbols() || theorem.hasFunctionSymbols())) {
         cout << endl;
         cout << "Conjectures involving function symbols can be ";
@@ -380,7 +390,7 @@ int main(int argc, char **argv) {
 
 void printHelp() {
   cout << "Usage: larus -l<time limit> -f<format> -s ";
-  cout << "-e<stl|ursa|smtlia|smtbv> -n<max nesting> -p<max proof ";
+  cout << "-e<stl|ursa|smtlia|smtbv|geo|...> -n<max nesting> -p<max proof ";
   cout << "length> -vcoq filename \n";
   cout << endl;
 
@@ -397,8 +407,12 @@ void printHelp() {
   cout << "   -x                   find a proof of length equal to the given "  << endl;
   cout << "                        length; default it false = length <= n"      << endl << endl;
   cout << "   -e<engine>           for proving engine (stl, ursa, "             << endl;
-  cout << "                        smtlia, smtbv, smtuflia, smtufbv, minizinc);"<< endl;
-  cout << "                        examples: -eursa; default: smtbv"            << endl << endl;
+  cout << "                        smtlia, smtbv, smtuflia, smtufbv, minizinc, "<< endl;
+  cout << "                        geo);"                                       << endl;
+  cout << "                        examples: -eursa; default: smtbv"            << endl;
+  cout << "                        geo: a forward-chaining prover;"             << endl;
+  cout << "                        -n, -m, -k, -p do not apply; its own proof" << endl;
+  cout << "                        (LaTeX, Rocq) is also written to proofs/"    << endl << endl;
   cout << "   -n<max nesting>      for maximal proof depth in which a fact "    << endl;
   cout << "                        can be used; example: -n3; default: 2"       << endl << endl;
   cout << "   -m<starting length>  for the size of the proof search to start "  << endl;
@@ -418,9 +432,9 @@ void printHelp() {
   cout << "   -r<invoke>           the way the external FOL prover is invoked as "           << endl;
   cout << "                        a hammer to filter out the needed "                       << endl;
   cout << "                        axioms; '#' is to be used in place of an input file name" << endl;
-  cout << "                        example: -r'vampire --mode casc --cores 0 --proof tptp --output_mode ucore --output_axiom_names on #' " << endl;
+  cout << "                        example: -r'vampire --mode casc --cores 0 --proof tptp --output_mode ucore #' " << endl;
   cout << "                        example: -r'tptp_to_ladr < # | prover9 2> /dev/null' "                    << endl;
-  cout << "                        default:   'vampire --mode casc --cores 0 --proof tptp --output_mode ucore --output_axiom_names on '# " << endl << endl;
+  cout << "                        default:   'vampire --mode casc --cores 0 --proof tptp --output_mode ucore '# " << endl << endl;
 
   cout << "   -a<invoke>           the way the external prover is invoked as a hammer for abduction"         << endl << endl;
 
@@ -430,15 +444,23 @@ void printHelp() {
 
   cout << "   -v<prover>           for generating and verifying the proof by "  << endl;
   cout << "                        an interactive theorem prover "              << endl
-       << "                        (coq, mizar, isabelle); "                    << endl;
+       << "                        (coq, mizar, isabelle); "                    << endl
+       << "                        coqplain: Rocq without libraries (coqc file.v)" << endl;
   cout << "                        examples: -vcoq; default: none"              << endl << endl;
   cout << "   -t                   for showing the proof on the terminal     "  << endl << endl;
+  cout << "   -noproof             only proving: no proof files, condensed proof"  << endl;
+  cout << "                        or illustrations; default: false"            << endl << endl;
   cout << "   -b<number of abducts>number of abducts; default: 0"               << endl;
   cout << "                        (support for abducts is not implemented for" << endl;
   cout << "                        stl/ursa proving engines)"                   << endl << endl;
   cout << "   -gclca               for generating a GCLC illustration of the "  << endl;
   cout << "                        proof based on illustrations of axioms."     << endl << endl;
   cout << "   -gclcp               for generating a GCLC illustration of the"   << endl;
-  cout << "                        proof based on illustrations of predicates." << endl;
+  cout << "                        proof based on illustrations of predicates." << endl << endl;
+  cout << "Output: the proofs are written to the folder proofs/ of the current" << endl;
+  cout << "directory. For an ADGlib conjecture (one that includes ADGlib and"    << endl;
+  cout << "uses only its symbols), with any engine, the LaTeX proof also has"   << endl;
+  cout << "the statement in words, the figure of the premises, the condensed"    << endl;
+  cout << "proof and the proof illustration (made with gclc, if in the PATH)."   << endl;
   cout << endl;
 }

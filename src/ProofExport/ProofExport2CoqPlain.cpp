@@ -1,0 +1,694 @@
+#include <cstdlib>
+#include <sstream>
+#include "ProofExport2CoqPlain.h"
+#include "CLProof/CLProof.h"
+#include "CLTheory/Formula.h"
+
+using namespace std;
+
+// the tactics used when a step cannot be written as a proof term; they are defined in the file (LTAC_DEFS) by
+// Rocq's built-in tactics (eauto does not fail when it does not solve the goal: hence solve)
+static const string LTAC_DEFS =
+    "Ltac split_hyps := repeat match goal with H : _ /\\ _ |- _ => destruct H end.\n"
+    "Ltac by_search := first [ solve [ congruence ] | solve [ repeat split; eauto 4 with Sym ]\n"
+    "  | solve [ split_hyps; first [ solve [ eauto 5 with Sym ] | congruence ] ]\n"
+    "  | solve [ unfold not in *; eauto 5 with Sym ] ].\n"
+    "Ltac premise := first [ eassumption | by_search ].\n";
+static const string FALLBACK = "by_search";
+static const string PREMISE_TAC = "premise";
+
+// a step must be a proof term (no tactic fallback); for checking the export only
+static bool Strict() { return getenv("LARUS_COQPLAIN_STRICT") != nullptr; }
+
+static string Ind(unsigned level) { return string(3 * level, ' '); }
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::ModifyWitnessName(const string &w) {
+  string s = "w";
+  unsigned counter = mWitnesses.size();
+  while (mSymbolsTaken.find(s) != mSymbolsTaken.end())
+    s = "w" + to_string(counter++);
+  mWitnesses[w] = s;
+  mSymbolsTaken.insert(s);
+}
+
+// ---------------------------------------------------------------------------------------
+
+// a term in SMT-lib form, written in Rocq ("(f a b)" is the same in both); each symbol is replaced by its value in
+// sub, and a witness by its name in the proof
+string ProofExport2CoqPlain::TermStr(const string &smt, const map<string, string> *sub) const {
+  string out, tok;
+  auto flush = [&]() {
+    if (tok.empty()) return;
+    string t = tok;
+    if (sub) {
+      auto it = sub->find(t);
+      if (it != sub->end()) t = it->second;
+    }
+    auto w = mWitnesses.find(t);
+    if (w != mWitnesses.end()) t = w->second;
+    out += t;
+    tok.clear();
+  };
+  for (char c : smt) {
+    if (c == '(' || c == ')' || c == ' ') {
+      flush();
+      out += c;
+    } else
+      tok += c;
+  }
+  flush();
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------
+
+string ProofExport2CoqPlain::FactStr(const Fact &f, const map<string, string> *sub) const {
+  if (f.GetName() == sBOT) return "False";
+  if (f.GetName() == sTOP) return "True";
+  if (f.GetName() == EQ_NATIVE_NAME)
+    return TermStr(f.GetArg(0).ToSMTString(), sub) + " = " + TermStr(f.GetArg(1).ToSMTString(), sub);
+  if (f.GetName() == PREFIX_NEGATED + EQ_NATIVE_NAME)
+    return TermStr(f.GetArg(0).ToSMTString(), sub) + " <> " + TermStr(f.GetArg(1).ToSMTString(), sub);
+  string s;
+  if (f.GetName().find(PREFIX_NEGATED) == 0)
+    s = "~ " + f.GetName().substr(PREFIX_NEGATED.size());
+  else
+    s = f.GetName();
+  for (size_t i = 0; i < f.GetArity(); i++)
+    s += " " + TermStr(f.GetArg(i).ToSMTString(), sub);
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------
+
+string ProofExport2CoqPlain::ConjStr(const ConjunctionFormula &c, const map<string, string> *sub) const {
+  string s;
+  for (size_t i = 0; i < c.GetSize(); i++)
+    s += (i ? " /\\ " : "") + FactStr(c.GetElement(i), sub);
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------
+
+string ProofExport2CoqPlain::DNFStr(const DNFFormula &d, const map<string, string> *sub) const {
+  string s;
+  for (size_t i = 0; i < d.GetSize(); i++)
+    s += (i ? " \\/ " : "") + ConjStr(d.GetElement(i), sub);
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputFact(ofstream &outfile, const Fact &f) { outfile << FactStr(f); }
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputImplication(ofstream &outfile) { outfile << " -> "; }
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputAnd(ofstream &outfile) { outfile << " /\\ "; }
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputOr(ofstream &outfile) { outfile << " \\/ "; }
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputCLFormula(ofstream &outfile, const CLFormula &cl, const string &) {
+  if (cl.GetNumOfUnivVars() > 0) {
+    outfile << "forall";
+    for (size_t i = 0; i < cl.GetNumOfUnivVars(); i++)
+      outfile << " " << cl.GetUnivVar(i);
+    outfile << " : MyT, ";
+  }
+  for (size_t i = 0; i < cl.GetPremises().GetSize(); i++)
+    outfile << FactStr(cl.GetPremises().GetElement(i)) << " -> ";
+  if (cl.GetNumOfExistVars() > 0) {
+    outfile << "exists";
+    for (size_t i = 0; i < cl.GetNumOfExistVars(); i++)
+      outfile << " " << cl.GetExistVar(i);
+    outfile << " : MyT, ";
+  }
+  outfile << DNFStr(cl.GetGoal()) << "." << endl;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the name of a proof of the fact, or ""
+string ProofExport2CoqPlain::Known(const string &fact) const {
+  auto it = mKnown.find(fact);
+  return it == mKnown.end() ? "" : it->second;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the proof term of a conjunction from the proofs of its conjuncts
+string ProofExport2CoqPlain::ConjTerm(const vector<string> &hyps) const {
+  if (hyps.size() == 1) return hyps[0];
+  string s = hyps.back();
+  for (size_t i = hyps.size() - 1; i-- > 0;)
+    s = "(conj " + hyps[i] + " " + s + ")";
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// an intro pattern for a right-nested conjunction (or a chain of existentials) of the given names
+string ProofExport2CoqPlain::Pattern(const vector<string> &names) const {
+  if (names.size() == 1) return names[0];
+  string s = names.back();
+  for (size_t i = names.size() - 1; i-- > 0;)
+    s = "[" + names[i] + " " + s + "]";
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// a formula is proved by name: a conjunction is split into its facts (their names are returned in conjNames)
+void ProofExport2CoqPlain::Register(const DNFFormula &d, const string &name, vector<string> &conjNames,
+                                    unsigned &counter) {
+  conjNames.clear();
+  if (d.GetSize() == 1 && d.GetElement(0).GetSize() > 1) {
+    const ConjunctionFormula &c = d.GetElement(0);
+    for (size_t i = 0; i < c.GetSize(); i++) {
+      string n = name + "_" + to_string(i + 1);
+      conjNames.push_back(n);
+      if (!mKnown.count(FactStr(c.GetElement(i)))) mKnown[FactStr(c.GetElement(i))] = n;
+    }
+    (void)counter;
+  } else if (!mKnown.count(DNFStr(d)))
+    mKnown[DNFStr(d)] = name;
+}
+
+// ---------------------------------------------------------------------------------------
+
+const CLFormula *ProofExport2CoqPlain::FindAxiom(const string &name) const {
+  for (size_t i = 0; i < mpT->NumberOfOriginalAxioms(); i++)
+    if (get<1>(mpT->OriginalAxiom(i)) == name && name.find("sat") == string::npos)
+      return &get<0>(mpT->OriginalAxiom(i));
+  return nullptr;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the proof term "(axiom values premises)" of a step, or "" if a premise is not known
+string ProofExport2CoqPlain::AxiomTerm(const MP_Step &mp, unsigned numUniv) const {
+  const CLFormula *ax = FindAxiom(mp.axiomName);
+  if (!ax || ax->GetNumOfUnivVars() != numUniv) return "";
+  map<string, string> sub;
+  for (auto &[v, val] : mp.instantiation) sub[v] = val;
+  string t = "(" + mp.axiomName;
+  for (size_t i = 0; i < ax->GetNumOfUnivVars(); i++) {
+    auto it = sub.find(ax->GetUnivVar(i));
+    if (it == sub.end()) return "";
+    t += " " + TermStr(it->second);
+  }
+  for (size_t i = 0; i < ax->GetPremises().GetSize(); i++) {
+    string h = Known(FactStr(ax->GetPremises().GetElement(i), &sub));
+    if (h.empty()) return "";
+    t += " " + h;
+  }
+  return t + ")";
+}
+
+// ---------------------------------------------------------------------------------------
+
+string ProofExport2CoqPlain::NegElimTerm(const string &pos, const string &neg) const {
+  string hp = Known(pos), hn = Known(neg);
+  return hp.empty() || hn.empty() ? "" : "(" + hn + " " + hp + ")";
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::CollectExcludedMiddle(const CLProof &p) {
+  for (int i = 0; i < p.NumOfMPs(); i++) {
+    const string &a = p.GetMP(i).axiomName;
+    if (a.find("eq_excluded_middle") != string::npos)
+      mEM.insert("=");
+    else if (a.find("ExcludedMiddle") != string::npos)
+      mEM.insert(a.substr(0, a.find("ExcludedMiddle")));
+  }
+  const CLProofEnd *e = p.GetProofEnd();
+  if (auto cs = dynamic_cast<const CaseSplit *>(e))
+    for (size_t i = 0; i < cs->GetNumOfSubproofs(); i++) CollectExcludedMiddle(cs->GetSubproof(i));
+  if (auto bni = dynamic_cast<const ByNegIntro *>(e)) CollectExcludedMiddle(bni->GetSubproof());
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CLProof &p, proverParams &) {
+  mpT = &T;
+  mSymbolsTaken = T.mOccuringPredicateSymbols;
+  for (auto &c : T.mConstants) mSymbolsTaken.insert(c);
+  for (auto &c : T.mConstantsPermissible) mSymbolsTaken.insert(c);
+  CollectExcludedMiddle(p);
+
+  outfile << "(* " << p.GetTheoremName() << ": proof found by Larus, exported without libraries. Check: coqc <file>.v *)"
+          << endl << endl;
+  outfile << "Section Sec." << endl << endl;
+  outfile << "Parameter MyT : Type." << endl;
+  map<string, unsigned> arity;
+  for (auto it = T.mSignatureP.begin(); it != T.mSignatureP.end(); ++it) {
+    if (it - T.mSignatureP.begin() >= T.number_of_original_predicate_symbols) break;
+    const string &name = it->first;
+    if (name != sBOT && name != sTOP && name.find(PREFIX_NEGATED) != 0 && name.find("eqnative") != 0) {
+      outfile << "Parameter " << name << " :";
+      for (unsigned i = 0; i < it->second; i++) outfile << " MyT ->";
+      outfile << " Prop." << endl;
+      arity[name] = it->second;
+    }
+  }
+  for (auto &[f, n] : T.mSignatureF) {
+    outfile << "Parameter " << f << " :";
+    for (unsigned i = 0; i < n; i++) outfile << " MyT ->";
+    outfile << " MyT." << endl;
+  }
+  for (auto &c : T.mInitialConstants) outfile << "Hypothesis " << c << " : MyT." << endl;
+
+  outfile << endl;
+  for (size_t i = 0; i < T.NumberOfOriginalAxioms(); i++) {
+    const string &name = get<1>(T.OriginalAxiom(i));
+    if (name.find("sat") == string::npos) {
+      outfile << "Hypothesis " << name << " : ";
+      OutputCLFormula(outfile, get<0>(T.OriginalAxiom(i)), name);
+    }
+  }
+  // excluded middle, only for the predicates the proof splits on
+  for (auto &pr : mEM) {
+    if (pr == "=") {
+      outfile << "Hypothesis EM_eq : forall A B : MyT, A = B \\/ A <> B." << endl;
+      continue;
+    }
+    unsigned n = arity.count(pr) ? arity[pr] : 0;
+    string vars, app = pr;
+    for (unsigned i = 0; i < n; i++) {
+      vars += " X" + to_string(i + 1);
+      app += " X" + to_string(i + 1);
+    }
+    outfile << "Hypothesis EM_" << pr << " : " << (n ? "forall" + vars + " : MyT, " : "") << app << " \\/ ~ " << app
+            << "." << endl;
+  }
+
+  // the hint database for the steps not written as proof terms: the axioms Larus may inline
+  outfile << endl << "Create HintDb Sym." << endl << "Hint Resolve not_eq_sym : Sym." << endl;
+  for (size_t i = 0; i < T.NumberOfOriginalAxioms(); i++) {
+    const CLFormula &ax = get<0>(T.OriginalAxiom(i));
+    const string &name = get<1>(T.OriginalAxiom(i));
+    if (name.find("sat") == string::npos && (ax.IsSimpleFormula() || ax.IsSimpleUFFormula()))
+      outfile << "Hint Resolve " << name << " : Sym." << endl;
+  }
+  // the projections of axioms with conjunctive conclusions, for premises Larus inlined from them
+  for (size_t i = 0; i < T.NumberOfOriginalAxioms(); i++) {
+    const CLFormula &ax = get<0>(T.OriginalAxiom(i));
+    const string &name = get<1>(T.OriginalAxiom(i));
+    if (name.find("sat") != string::npos || ax.GetNumOfExistVars() != 0 || ax.GetGoal().GetSize() != 1 ||
+        ax.GetGoal().GetElement(0).GetSize() < 2)
+      continue;
+    const ConjunctionFormula &c = ax.GetGoal().GetElement(0);
+    string vars, hyps, app = name;
+    for (size_t j = 0; j < ax.GetNumOfUnivVars(); j++) { vars += " " + ax.GetUnivVar(j); app += " " + ax.GetUnivVar(j); }
+    string prem;
+    for (size_t j = 0; j < ax.GetPremises().GetSize(); j++) {
+      prem += FactStr(ax.GetPremises().GetElement(j)) + " -> ";
+      hyps += " h" + to_string(j + 1);
+      app += " h" + to_string(j + 1);
+    }
+    for (size_t k = 0; k < c.GetSize(); k++) {
+      string term = "(" + app + ")";
+      for (size_t m = 0; m < k; m++) term = "(proj2 " + term + ")";
+      if (k + 1 < c.GetSize()) term = "(proj1 " + term + ")";
+      string lname = name + "_p" + to_string(k + 1);
+      outfile << "Lemma " << lname << " : " << (vars.empty() ? "" : "forall" + vars + " : MyT, ") << prem
+              << FactStr(c.GetElement(k)) << "." << endl;
+      outfile << "Proof. " << (vars.empty() && hyps.empty() ? "" : "intros" + vars + hyps + ". ") << "exact " << term
+              << ". Qed." << endl;
+      outfile << "Hint Resolve " << lname << " : Sym." << endl;
+    }
+  }
+  outfile << LTAC_DEFS;
+  outfile << "Lemma eq_neg_elim : forall A B : MyT, A = B -> A <> B -> False." << endl
+          << "Proof. intros A B h n. exact (n h). Qed." << endl;
+
+  for (auto &lem : T.mDerivedLemmas) {
+    outfile << endl << "Lemma " << lem.name << " : ";
+    if (!lem.mUniversalVars.empty()) {
+      outfile << "forall";
+      for (auto &v : lem.mUniversalVars) outfile << " " << v;
+      outfile << ", ";
+    }
+    outfile << DNFStr(lem.lhs);
+    if (lem.lhs.GetSize() != 0) outfile << " -> ";
+    outfile << DNFStr(lem.rhs) << "." << endl;
+    outfile << "Proof. intros; " << FALLBACK << ". Qed." << endl;
+    outfile << "Hint Resolve " << lem.name << " : Sym." << endl;
+  }
+
+  // the theorem, as the original conjecture
+  const CLFormula &th = p.GetTheorem();
+  outfile << endl << "Theorem " << p.GetTheoremName() << " : ";
+  OutputCLFormula(outfile, th, p.GetTheoremName());
+  outfile << "Proof." << endl;
+  Goal g;
+  g.dnf = th.GetGoal();
+  for (size_t i = 0; i < th.GetNumOfExistVars(); i++) g.evars.push_back(th.GetExistVar(i));
+  map<string, string> inst = p.GetInstantiation();
+  if (th.GetNumOfUnivVars() != 0) {
+    outfile << "intros";
+    for (size_t i = 0; i < th.GetNumOfUnivVars(); i++) {
+      string c = inst.find(th.GetUnivVar(i))->second;
+      g.sub[th.GetUnivVar(i)] = c;
+      outfile << " " << c;
+    }
+    outfile << "." << endl;
+  }
+  mKnown.clear();
+  mKnown["True"] = "I";
+  if (th.GetPremises().GetSize() > 0) {
+    outfile << "intros";
+    for (size_t i = 0; i < th.GetPremises().GetSize(); i++) {
+      string h = "h" + to_string(i);
+      mSymbolsTaken.insert(h);
+      outfile << " " << h;
+      string f = FactStr(th.GetPremises().GetElement(i), &g.sub);
+      if (!mKnown.count(f)) mKnown[f] = h;
+    }
+    outfile << "." << endl;
+  }
+  if (p.GetByRefutation()) outfile << "intro." << endl;
+  mGoals = {g};
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputEpilogue(ofstream &outfile) {
+  outfile << "Qed." << endl << endl << "End Sec." << endl;
+  outfile << endl << "(* " << mNumTerms << " of " << mNumSteps << " steps written as proof terms *)" << endl;
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputProof(ofstream &outfile, const CLProof &p, unsigned level) {
+  for (int i = 0; i < p.NumOfMPs(); i++) {
+    const MP_Step mp = p.GetMP(i);
+    const vector<pair<string, string>> &W = mp.new_witnesses;
+    const string &a = mp.axiomName;
+    unsigned numUniv = mp.instantiation.size() - W.size();
+    string args;
+    for (unsigned j = 0; j < numUniv; j++) args += " " + TermStr(mp.instantiation[j].second);
+
+    // the proof term, if the cited facts are known; otherwise the tactic
+    string term, tactic = FALLBACK;
+    if (a.find("NegElim") != string::npos) {
+      string pred = a.substr(PREFIX_NEGATED.size(), a.find("NegElim") - PREFIX_NEGATED.size());
+      term = NegElimTerm(pred + args, "~ " + pred + args);
+      tactic = "first [ contradiction | " + FALLBACK + " ]";
+    } else if (a == "eq_neg_elim" && numUniv == 2) {
+      string x = TermStr(mp.instantiation[0].second), y = TermStr(mp.instantiation[1].second);
+      term = NegElimTerm(x + " = " + y, x + " <> " + y);
+      tactic = "first [ contradiction | " + FALLBACK + " ]";
+    } else if (a.find("eq_excluded_middle") != string::npos) {
+      term = "(EM_eq" + args + ")";
+      tactic = "first [ tauto | destruct (EM_eq" + args + "); tauto ]";
+    } else if (a.find("ExcludedMiddle") != string::npos) {
+      string pred = a.substr(0, a.find("ExcludedMiddle"));
+      term = "(EM_" + pred + args + ")";
+      tactic = "first [ tauto | destruct (EM_" + pred + args + "); tauto ]";
+    } else if (a == "trivial") {
+      vector<string> hs;
+      if (mp.conclusion.GetSize() == 1) {
+        for (size_t j = 0; j < mp.conclusion.GetElement(0).GetSize(); j++) {
+          string h = Known(FactStr(mp.conclusion.GetElement(0).GetElement(j)));
+          if (h.empty()) { hs.clear(); break; }
+          hs.push_back(h);
+        }
+      }
+      if (!hs.empty()) term = ConjTerm(hs);
+    } else if (a.find("eqnative") != string::npos || a.find("EqSub") != string::npos ||
+               a.find("eq_sym") != string::npos || a == "eq_refl" || a == "eq_trans") {
+      // equality steps: congruence (built in)
+    } else {
+      term = AxiomTerm(mp, numUniv);
+      tactic = "(eapply (" + a + args + "); " + PREMISE_TAC + ")";
+    }
+
+    // the step
+    string name = "s" + to_string(++mCounter);
+    while (mSymbolsTaken.count(name)) name = "s" + to_string(++mCounter);
+    mSymbolsTaken.insert(name);
+    vector<string> wnames;
+    for (auto &w : W) {
+      ModifyWitnessName(w.second);
+      wnames.push_back(mWitnesses[w.second]);
+    }
+    string type;
+    if (!wnames.empty()) {
+      type = "exists";
+      for (auto &w : wnames) type += " " + w;
+      type += ", ";
+    }
+    type += DNFStr(mp.conclusion);
+
+    string how;
+    mNumSteps++;
+    if (!term.empty()) {
+      mNumTerms++;
+      how = Strict() ? "exact " + term : "first [ exact " + term + " | " + tactic + " ]";
+    } else
+      how = tactic;
+    outfile << Ind(level) << "assert (" << name << " : " << type << ") by (" << how << ").";
+
+    // the witnesses and the conjuncts get names
+    vector<string> conj;
+    unsigned dummy = 0;
+    if (!wnames.empty()) {
+      string body = name + "_b";
+      vector<string> pat = wnames;
+      if (mp.conclusion.GetSize() == 1 && mp.conclusion.GetElement(0).GetSize() > 1) {
+        Register(mp.conclusion, name, conj, dummy);
+        pat.push_back(Pattern(conj));
+      } else {
+        Register(mp.conclusion, body, conj, dummy);
+        pat.push_back(body);
+      }
+      outfile << " destruct " << name << " as " << Pattern(pat) << ".";
+    } else {
+      Register(mp.conclusion, name, conj, dummy);
+      if (!conj.empty()) outfile << " destruct " << name << " as " << Pattern(conj) << ".";
+    }
+    outfile << endl;
+  }
+  OutputProofEndGeneric(outfile, p.GetProofEnd(), level);
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level) {
+  string disj;
+  for (size_t i = 0; i < cs->GetNumOfCases(); i++) disj += (i ? " \\/ " : "") + DNFStr(cs->GetCases()[i]);
+  string h = Known(disj);
+  if (h.empty()) {   // the disjunction is not a step of the proof
+    h = "c" + to_string(++mCounter);
+    outfile << Ind(level) << "assert (" << h << " : " << disj << ") by (" << FALLBACK << ")." << endl;
+  }
+  // the pattern [c1 | [c2 | c3]], a case with several facts split into them
+  vector<vector<string>> names(cs->GetNumOfCases());
+  string pat;
+  for (size_t i = cs->GetNumOfCases(); i-- > 0;) {
+    const DNFFormula &c = cs->GetCases()[i];
+    string base = h + "_" + to_string(i + 1);
+    string pi;
+    if (c.GetSize() == 1 && c.GetElement(0).GetSize() > 1) {
+      for (size_t j = 0; j < c.GetElement(0).GetSize(); j++) names[i].push_back(base + "_" + to_string(j + 1));
+      pi = Pattern(names[i]);
+    } else {
+      names[i].push_back(base);
+      pi = base;
+    }
+    pat = pat.empty() ? pi : "[" + pi + " | " + pat + "]";
+  }
+  if (cs->GetNumOfCases() == 1) pat = "[" + pat + "]";
+  outfile << Ind(level) << "destruct " << h << " as " << pat << "." << endl;
+  for (size_t i = 0; i < cs->GetNumOfCases(); i++) {
+    map<string, string> saved = mKnown;
+    const DNFFormula &c = cs->GetCases()[i];
+    if (c.GetSize() == 1 && c.GetElement(0).GetSize() > 1) {
+      for (size_t j = 0; j < c.GetElement(0).GetSize(); j++) mKnown[FactStr(c.GetElement(0).GetElement(j))] = names[i][j];
+    } else
+      mKnown[DNFStr(c)] = names[i][0];
+    outfile << Ind(level) << "- {" << endl;
+    OutputProof(outfile, cs->GetSubproof(i), level + 1);
+    outfile << Ind(level) << "  }" << endl;
+    mKnown = saved;
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the tokens of a formula as written: symbols, "(" and ")"
+static vector<string> Tokens(const string &s) {
+  vector<string> t;
+  string cur;
+  for (char c : s) {
+    if (c == ' ' || c == '(' || c == ')') {
+      if (!cur.empty()) t.push_back(cur);
+      cur.clear();
+      if (c != ' ') t.push_back(string(1, c));
+    } else
+      cur += c;
+  }
+  if (!cur.empty()) t.push_back(cur);
+  return t;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// matches a pattern (variables "?k") against a formula; the values of the variables are terms (a symbol or a
+// bracketed term)
+static bool MatchTokens(const vector<string> &p, size_t i, const vector<string> &v, size_t j,
+                        map<string, vector<string>> &b) {
+  if (i == p.size()) return j == v.size();
+  if (j >= v.size()) return false;
+  if (p[i][0] == '?') {
+    auto it = b.find(p[i]);
+    if (it != b.end()) {
+      const vector<string> &val = it->second;
+      if (j + val.size() > v.size() || !equal(val.begin(), val.end(), v.begin() + j)) return false;
+      return MatchTokens(p, i + 1, v, j + val.size(), b);
+    }
+    size_t e = j + 1;
+    if (v[j] == "(") {
+      int depth = 0;
+      for (e = j; e < v.size(); e++) {
+        if (v[e] == "(") depth++;
+        if (v[e] == ")" && --depth == 0) break;
+      }
+      if (e == v.size()) return false;
+      e++;
+    } else if (v[j] == ")")
+      return false;
+    b[p[i]] = vector<string>(v.begin() + j, v.begin() + e);
+    if (MatchTokens(p, i + 1, v, e, b)) return true;
+    b.erase(p[i]);
+    return false;
+  }
+  return p[i] == v[j] && MatchTokens(p, i + 1, v, j + 1, b);
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the facts of a disjunct of the goal are found among the known facts (backtracking over the choices)
+bool ProofExport2CoqPlain::FindFacts(const vector<vector<string>> &pats, size_t k, map<string, vector<string>> &b,
+                                     vector<string> &hyps, unsigned &budget) const {
+  if (k == pats.size()) return true;
+  for (auto &[fact, name] : mKnown) {
+    if (budget == 0) return false;
+    budget--;
+    map<string, vector<string>> b2 = b;
+    if (MatchTokens(pats[k], 0, Tokens(fact), 0, b2)) {
+      hyps.push_back(name);
+      if (FindFacts(pats, k + 1, b2, hyps, budget)) {
+        b = b2;
+        return true;
+      }
+      hyps.pop_back();
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// closes the current goal from known facts: a proof term if its facts are found, otherwise Rocq searches
+void ProofExport2CoqPlain::CloseGoal(ofstream &outfile, unsigned level) {
+  const Goal &g = mGoals.back();
+  size_t n = g.dnf.GetSize();
+  mNumSteps++;
+  map<string, string> sub = g.sub;
+  for (size_t k = 0; k < g.evars.size(); k++) sub[g.evars[k]] = "?" + to_string(k);
+  for (size_t d = 0; d < n; d++) {
+    const ConjunctionFormula &gd = g.dnf.GetElement(d);
+    vector<vector<string>> pats;
+    for (size_t j = 0; j < gd.GetSize(); j++) pats.push_back(Tokens(FactStr(gd.GetElement(j), &sub)));
+    map<string, vector<string>> b;
+    vector<string> hyps;
+    unsigned budget = 200000;
+    if (!FindFacts(pats, 0, b, hyps, budget)) continue;
+    string s;
+    if (!g.evars.empty()) {
+      s = "exists ";
+      for (size_t k = 0; k < g.evars.size(); k++) {
+        auto it = b.find("?" + to_string(k));
+        string val;
+        if (it == b.end())
+          val = g.sub.empty() ? (mpT->mInitialConstants.empty() ? "_" : mpT->mInitialConstants[0]) : g.sub.begin()->second;
+        else
+          for (auto &t : it->second) val += (val.empty() || t == ")" || val.back() == '(' ? "" : " ") + t;
+        s += (k ? ", " : "") + val;
+      }
+      s += "; ";
+    }
+    for (size_t k = 0; k < d; k++) s += "right; ";
+    if (d + 1 < n) s += "left; ";
+    outfile << Ind(level) << s << "exact " << ConjTerm(hyps) << "." << endl;
+    mNumTerms++;
+    return;
+  }
+  string paths;
+  for (size_t d = 0; d < n; d++) {
+    string s;
+    for (size_t k = 0; k < d; k++) s += "right; ";
+    if (d + 1 < n) s += "left; ";
+    paths += (d ? " | " : "") + s + "repeat split; " + PREMISE_TAC;
+  }
+  outfile << Ind(level) << (g.evars.empty() ? "" : "repeat eexists; ") << "solve [ " << paths << " ]." << endl;
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const ByAssumption *, unsigned level) {
+  CloseGoal(outfile, level);
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const EFQ *, unsigned level) {
+  string h = Known("False");
+  mNumSteps++;
+  if (!h.empty()) {
+    mNumTerms++;
+    outfile << Ind(level) << "exact (False_ind _ " << h << ")." << endl;
+  } else
+    outfile << Ind(level) << "first [ contradiction | (exfalso; " << FALLBACK << ") ]." << endl;
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const ByNegIntro *bni, unsigned level) {
+  string a = FactStr(bni->GetAssumption());
+  string n = "n" + to_string(++mCounter), h = n + "_a";
+  outfile << Ind(level) << "assert (" << n << " : ~ " << a << ")." << endl;
+  outfile << Ind(level + 1) << "{" << endl;
+  outfile << Ind(level + 1) << "intro " << h << "." << endl;
+  map<string, string> saved = mKnown;
+  mKnown[a] = h;
+  Goal f;
+  DNFFormula bot;
+  ConjunctionFormula cb;
+  Fact fb;
+  fb.SetName(sBOT);
+  cb.Add(fb);
+  bot.Add(cb);
+  f.dnf = bot;
+  mGoals.push_back(f);
+  OutputProof(outfile, bni->GetSubproof(), level + 1);
+  mGoals.pop_back();
+  mKnown = saved;
+  outfile << Ind(level + 1) << "}" << endl;
+  mKnown["~ " + a] = n;
+  CloseGoal(outfile, level);   // the goal, from the negation
+}
+
+// ---------------------------------------------------------------------------------------

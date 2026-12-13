@@ -1,6 +1,8 @@
+#include <cctype>
 #include "CLTheory/Formula.h"
 #include "CLTheory/Theory.h"
 #include "ProofExport/ProofExport2Coq.h"
+#include "ProofExport/ProofExport2CoqPlain.h"
 #include "ProofExport/ProofExport2Mizar.h"
 #include "ProofExport/ProofExport2GCLC.h"
 #include "ProofExport/ProofExport2GCLC_predicates.h"
@@ -10,7 +12,13 @@
 #include "ProvingEngine/STL_Engine/STL_ProvingEngine.h"
 #include "ProvingEngine/URSA_Engine/URSA_ProvingEngine.h"
 #include "ProvingEngine/SMT_Engine/SMT_ProvingEngine.h"
+#include "ProvingEngine/GEO_Engine/Geo_ProvingEngine.h"
+#include "ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h"
+#include "ProvingEngine/GEO_Engine/ADGLib_signature.h"
 #include "common.h"
+#include <filesystem>
+#include <set>
+#include <sstream>
 #include "hammering.h"
 #include "import.h"
 #include "GeometricReasoningToolkit/Declarative2Procedural.h"
@@ -22,235 +30,209 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
 
 // ---------------------------------------------------------------------------------------------------------------------------
 
+// filters the axioms by the external prover (-h) and prints them
+static VampireReturnValue HammerFilter(Theory &T, CLFormula &theorem, proverParams &params, const string &stage) {
+  VampireReturnValue r = FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
+                                               params.vampire_time_limit);
+  cout << "       " << stage << ": output size: " << T.mCLaxioms.size() << endl;
+  T.printAxioms();
+  return r;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// CL -> CL2 normalization of the axioms and of the conjecture
+static void NormalizeToCL2(Theory &T, CLFormula &theorem, string &theoremName) {
+  cout << "--- Normalization to CL2 : input size: " << T.mCLaxioms.size() << endl;
+  T.normalizeToCL2();
+  vector<pair<CLFormula, string>> output;
+  theorem.NormalizeGoal(theoremName, to_string(0), output, T.mDefinitions);
+
+  if (output.size() > 0) {
+    theorem = output[output.size() - 1].first;
+    cout << "          New conjecture: " << theorem << endl;
+  }
+  if (output.size() > 1) {
+    cout << "          Additional axioms: " << endl;
+    for (size_t j = 0; j < output.size() - 1; j++) {
+      T.AddAxiom(output[j].first, output[j].second);
+      T.UpdateSignature(output[j].first);
+      cout << "                    " << j << ". " << output[j].first << endl;
+    }
+  }
+  if (T.mDefinitions.size() > 0) {
+    cout << "          Definitions : " << endl;
+    for (unsigned i = 0; i < T.mDefinitions.size(); i++)
+      cout << "          " << T.mDefinitions[i].first << " -> "
+           << T.mDefinitions[i].second << endl;
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the axioms for negation elimination, excluded middle and equality
+static void AddLogicalAxioms(Theory &T, proverParams &params) {
+  if (!params.mbNoNegElim) {
+    cout << "--- Adding axioms for negation elimination." << endl;
+    T.AddNegElimAxioms();
+  }
+  if (!params.mbNoExcludedMiddle) {
+    cout << "--- Adding axioms for excluded middle." << endl;
+    T.AddExcludedMiddleAxioms();
+  }
+  if (params.mbNativeEQ) {
+    cout << "--- Adding axioms for =." << endl;
+    T.AddAxiomEqReflexive();
+    T.AddAxiomEqSymm();
+    T.AddAxiomNEqSymm();
+    if (!params.mbNoNegElim) // if mbNoNegElim, do not include neg elim =
+      T.AddEqNegElimAxioms();
+    if (!params.mbNoExcludedMiddle) // if mbNoExcludedMiddle, do not include excluded middle for =
+      T.AddEqExcludedMiddleAxiom();
+    cout << "--- Adding substitution axioms: " << endl;
+    T.AddEqSubAxioms(); // no built in support
+    if (params.eEngine == eSMTUFLIA_ProvingEngine ||
+        params.eEngine == eSMTUFBV_ProvingEngine)
+      T.AddEqSubAxiomsForFunctionSymbols();
+    T.printAxioms();
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+
+// use or not native (built-in, not by axioms) support for ~ and =, decided by the external prover (-h);
+// T0: the theory without the logical axioms
+static void ChooseNativeNegEq(Theory &T, Theory &T0, CLFormula &theorem, proverParams &params) {
+  if (params.msHammerInvoke == "")
+    return;
+  if (params.mbNoNegElim || params.mbNoExcludedMiddle) {
+    cout << "       Filtering without native neg and eq axioms: size: " << T.mCLaxioms.size() << endl;
+    T.printAxioms();
+    if (FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
+                              params.vampire_time_limit) == eVampireUnsat) {
+      params.mbNativeEQ = false;
+      params.mbNativeEQsub = false;
+    }
+    cout << "       Not using native neg and eq support: size: " << T.mCLaxioms.size() << endl;
+    T.printAxioms();
+    return;
+  }
+  cout << "       Checking validity without neg and eq axioms: size: " << T0.mCLaxioms.size() << endl;
+  T0.printAxioms();
+  USING_ORIGINAL_SIGNATURE_NEG = false;
+  USING_ORIGINAL_SIGNATURE_EQ = false;
+  if (FilterOutNeededAxioms(T0.mCLaxioms, theorem, params.msHammerInvoke,
+                            params.vampire_time_limit) == eVampireUnsat) {
+    params.mbNativeEQ = false;
+    params.mbNativeEQsub = false;
+    T = T0;
+    T.printAxioms();
+    return;
+  }
+  cout << "       Checking validity with neg and eq axioms: size: " << T.mCLaxioms.size() << endl;
+  bool unsat = FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
+                                     params.vampire_time_limit) == eVampireUnsat;
+  params.mbNativeEQ = !unsat;
+  params.mbNativeEQsub = !unsat;
+  USING_ORIGINAL_SIGNATURE_NEG = !unsat;
+  USING_ORIGINAL_SIGNATURE_EQ = !unsat;
+  cout << (unsat ? "       Not using native neg and eq support: size: "
+                 : "       Using native neg and eq support: size: ")
+       << T.mCLaxioms.size() << endl;
+  T.printAxioms();
+}
+
+// ---------------------------------------------------------------------------------------
+
+// saturation for inlining simple axioms; the derived lemmas are stored
+static void SaturateForInlining(Theory &T, proverParams &params) {
+  size_t AxiomsBeforeSaturation = T.mCLaxioms.size();
+  if (params.mbInlineAxioms) {
+    cout << "--- Saturating for inlining. " << endl;
+    T.Saturate();
+    if (params.mbNativeEQsub)
+      T.SaturateEqSub();
+    T.EliminateRedundant(AxiomsBeforeSaturation);
+    cout << "       After saturation: output size: " << T.mCLaxioms.size() << endl;
+    T.printAxioms(true);
+  }
+
+  for (size_t j = AxiomsBeforeSaturation, size = T.NumberOfAxioms(); j < size; j++) {
+    DerivedLemma lemma;
+    for (size_t k = 0; k < T.Axiom(j).first.GetNumOfUnivVars(); k++)
+      lemma.mUniversalVars.push_back(T.Axiom(j).first.GetUnivVar(k));
+    if (T.Axiom(j).first.GetPremises().GetSize() > 0)
+      lemma.lhs.Add(T.Axiom(j).first.GetPremises());
+    lemma.rhs = T.Axiom(j).first.GetGoal();
+    lemma.name = T.Axiom(j).second;
+    T.mDerivedLemmas.push_back(lemma);
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+
 ReturnValue SetUpAxioms(proverParams &params, Theory &T, CLFormula &theorem,
                         string &theoremName) {
-
-    cout << "--- Input axioms : " << endl;
+  cout << "--- Input axioms : " << endl;
   T.printAxioms();
   T.mCLOriginalAxioms = T.mCLaxioms;
   T.number_of_original_predicate_symbols = T.mSignatureP.size();
 
   // ************ Check if equality is used ************
-  for (vector<pair<CLFormula, string>>::iterator it = T.mCLaxioms.begin();
-       it < T.mCLaxioms.end(); it++)
-      if (it->first.UsesNativeEq())
-          T.SetUseNativeEq(true);
-  if (theorem.UsesNativeEq())
-      T.SetUseNativeEq(true);
-  if (T.GetUseNativeEq()) {
-      USING_ORIGINAL_SIGNATURE_EQ = true;
-      params.mbNativeEQ = true;
-      params.mbNativeEQsub = true;
+  bool nativeEq = theorem.UsesNativeEq();
+  for (const auto &ax : T.mCLaxioms)
+    nativeEq = nativeEq || ax.first.UsesNativeEq();
+  if (nativeEq) {
+    T.SetUseNativeEq(true);
+    params.mbNativeEQ = true;
+    params.mbNativeEQsub = true;
   }
 
-  USING_ORIGINAL_SIGNATURE_EQ = true;
-  USING_ORIGINAL_SIGNATURE_NEG = true;
-  if (params.mbNoExcludedMiddle) { // if mbNoExcludedMiddle, rename neg so do not allow the hammer to use it
-    USING_ORIGINAL_SIGNATURE_NEG = false;
+  // if mbNoExcludedMiddle, rename neg and eq so as not to allow the hammer to use them
+  USING_ORIGINAL_SIGNATURE_EQ = !params.mbNoExcludedMiddle;
+  USING_ORIGINAL_SIGNATURE_NEG = !params.mbNoExcludedMiddle;
+
+  // ************ Filtering by the external prover (-h), before and after CL2 normalization ************
+  bool try_hammering = params.msHammerInvoke != "" && !params.mbNoNegElim && !params.mbNoExcludedMiddle;
+  if (try_hammering)
+    HammerFilter(T, theorem, params, "After initial filtering");
+
+  // larus/geo takes the axioms as read (filtered by -h, if given): no normalization, no added axioms
+  if (params.eEngine == eGEO_ProvingEngine) {
     USING_ORIGINAL_SIGNATURE_EQ = false;
+    USING_ORIGINAL_SIGNATURE_NEG = false;
+    return eOK;
   }
 
+  if (params.eEngine != eSTL_ProvingEngine)
+    NormalizeToCL2(T, theorem, theoremName);
+  if (try_hammering) // even if the initial filtering failed
+    HammerFilter(T, theorem, params, "After initial CL2 filtering");
 
-  // ************ Filtering can be used in different stages ************
-  bool try_hammering = params.msHammerInvoke != "" &&
-                       !params.mbNoNegElim &&
-                       !params.mbNoExcludedMiddle;
-
-
-
-  if (try_hammering) {
-    FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
-                          params.vampire_time_limit);
-    cout << "       After initial filtering : output size: "
-         << T.mCLaxioms.size() << endl;
-    T.printAxioms();
-  }
-
-  // ************  CL -> CL2 normalization  ************
-  if (params.eEngine != eSTL_ProvingEngine) {
-    cout << "--- Normalization to CL2 : input size: " << T.mCLaxioms.size()
-         << endl;
-    T.normalizeToCL2();
-    vector<pair<CLFormula, string>> output;
-    theorem.NormalizeGoal(theoremName, to_string(0), output, T.mDefinitions);
-
-    if (output.size() > 0) {
-      theorem = output[output.size() - 1].first;
-      cout << "          New conjecture: " << theorem << endl;
-    }
-    if (output.size() > 1) {
-      cout << "          Additional axioms: " << endl;
-      for (size_t j = 0; j < output.size() - 1; j++) {
-        T.AddAxiom(output[j].first, output[j].second);
-        T.UpdateSignature(output[j].first);
-        cout << "                    " << j << ". " << output[j].first << endl;
-      }
-    }
-    if (T.mDefinitions.size() > 0) {
-      cout << "          Definitions : " << endl;
-      for (unsigned i = 0; i < T.mDefinitions.size(); i++)
-        cout << "          " << T.mDefinitions[i].first << " -> "
-             << T.mDefinitions[i].second << endl;
-    }
-  }
-
-  // try hammering even if the initial hammering failed
-  // *********** Filtering CL2 axioms a la hammer by FOL prover **********
-  if (try_hammering) {
-    FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
-                          params.vampire_time_limit);
-    cout << "       After initial CL2 filtering : output size: "
-         << T.mCLaxioms.size() << endl;
-    T.printAxioms();
-  }
-
+  // ************ Axioms for ~ and =; native support for them or not ************
   Theory T0 = T;
   USING_ORIGINAL_SIGNATURE_NEG = false;
   USING_ORIGINAL_SIGNATURE_EQ = false;
-  if (!params.mbNoNegElim) {
-      cout << "--- Adding axioms for negation elimination." << endl;
-      T.AddNegElimAxioms();
-  }
-  if (!params.mbNoExcludedMiddle) {
-      cout << "--- Adding axioms for excluded middle." << endl;
-      T.AddExcludedMiddleAxioms();
-  }
-  if (params.mbNativeEQ) {
-      cout << "--- Adding axioms for =." << endl;
-      T.AddAxiomEqReflexive();
-      T.AddAxiomEqSymm();
-      T.AddAxiomNEqSymm();
-      if (!params.mbNoNegElim) { // if mbNoNegElim, do not include neg elim =
-         T.AddEqNegElimAxioms();
-      }
-      if (!params.mbNoExcludedMiddle) { // if mbNoExcludedMiddle, do not include excluded middle for =
-          T.AddEqExcludedMiddleAxiom();
-      }
-      cout << "--- Adding substitution axioms: " << endl;
-      T.AddEqSubAxioms(); // no built in support
-      if (params.eEngine == eSMTUFLIA_ProvingEngine ||
-          params.eEngine == eSMTUFBV_ProvingEngine)
-          T.AddEqSubAxiomsForFunctionSymbols();
+  AddLogicalAxioms(T, params);
+  ChooseNativeNegEq(T, T0, theorem, params);
 
-      T.printAxioms();
-  }
-
-  // ****** Use or not native (built-in, not by axioms) support for ~ and = ******
-  if (params.mbNoNegElim || params.mbNoExcludedMiddle) {
-    // ************ Filtering axioms a la hammer by FOL prover ************
-    if (params.msHammerInvoke != "") {
-      cout << "       Filtering without native neg and eq axioms: size: "
-           << T.mCLaxioms.size() << endl;
-      T.printAxioms();
-      if (FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
-                                params.vampire_time_limit) == eVampireUnsat) {
-        params.mbNativeEQ = false;
-        params.mbNativeEQsub = false;
-      }
-      cout << "       Not using native neg and eq support: size: "
-           << T.mCLaxioms.size() << endl;
-      T.printAxioms();
-    }
-  } else {
-      if (params.msHammerInvoke != "") {
-        cout << "       Checking validity without neg and eq axioms: size: "
-             << T0.mCLaxioms.size() << endl;
-        T0.printAxioms();
-        USING_ORIGINAL_SIGNATURE_NEG = false;
-        USING_ORIGINAL_SIGNATURE_EQ = false;
-        if (FilterOutNeededAxioms(T0.mCLaxioms, theorem, params.msHammerInvoke,
-                                  params.vampire_time_limit) == eVampireUnsat)  {
-            params.mbNativeEQ = false;
-            params.mbNativeEQsub = false;
-            T = T0;
-            T.printAxioms();
-        } else {
-            cout << "       Checking validity with neg and eq axioms: size: "
-                 << T.mCLaxioms.size() << endl;
-            if (FilterOutNeededAxioms(T.mCLaxioms, theorem, params.msHammerInvoke,
-                                      params.vampire_time_limit) == eVampireUnsat)  {
-              params.mbNativeEQ = false;
-              params.mbNativeEQsub = false;
-              cout << "       Not using native neg and eq support: size: "
-                   << T.mCLaxioms.size() << endl;
-              USING_ORIGINAL_SIGNATURE_NEG = false;
-              USING_ORIGINAL_SIGNATURE_EQ = false;
-              T.printAxioms();
-            } else {
-                params.mbNativeEQ = true;
-                params.mbNativeEQsub = true;
-                cout << "       Using native neg and eq support: size: "
-                     << T.mCLaxioms.size() << endl;
-                USING_ORIGINAL_SIGNATURE_NEG = true;
-                USING_ORIGINAL_SIGNATURE_EQ = true;
-                T.printAxioms();
-            }
-        }
-      }
-  }
-
-  /* ************ Filtering by reachability ************ */
+  // ************ Filtering by reachability ************
   FilterOurNeededAxiomsByReachability(T.mCLaxioms, theorem);
-  cout << "       After filtering by reachability: output size: " <<
-  T.mCLaxioms.size() << endl;
+  cout << "       After filtering by reachability: output size: " << T.mCLaxioms.size() << endl;
   T.printAxioms();
 
-
-
-  if (!(params.eEngine == eSTL_ProvingEngine ||
-        params.eEngine == eURSA_ProvingEngine
-        /*||params.eEngine == eSMTUFBV_ProvingEngine*/)) {
-    // ************ Saturation for simple axioms ************
-    size_t AxiomsBeforeSaturation = T.mCLaxioms.size();
-    if (params.mbInlineAxioms) {
-      cout << "--- Saturating for inlining. " << endl;
-      T.Saturate();
-      if (params.mbNativeEQsub)
-        T.SaturateEqSub();
-
-      T.EliminateRedundant(AxiomsBeforeSaturation);
-
-      cout << "       After saturation: output size: " << T.mCLaxioms.size()
-           << endl;
-      T.printAxioms(true);
-    }
-
-    // ************ Store derived lemmas ************
-    for (size_t j = AxiomsBeforeSaturation, size = T.NumberOfAxioms(); j < size;
-         j++) {
-      DerivedLemma lemma;
-      for (size_t k = 0; k < T.Axiom(j).first.GetNumOfUnivVars(); k++)
-        lemma.mUniversalVars.push_back(T.Axiom(j).first.GetUnivVar(k));
-      ConjunctionFormula cf;
-      if (T.Axiom(j).first.GetPremises().GetSize() > 0) {
-        cf = T.Axiom(j).first.GetPremises();
-        lemma.lhs.Add(cf);
-      }
-      lemma.rhs = T.Axiom(j).first.GetGoal();
-      lemma.name = T.Axiom(j).second;
-      T.mDerivedLemmas.push_back(lemma);
-    }
-  }
+  if (params.eEngine != eSTL_ProvingEngine && params.eEngine != eURSA_ProvingEngine)
+    SaturateForInlining(T, params);
 
   // ************ Use or not support for case splits ************
   params.mbNeedsCaseSplits = false;
-  if (params.max_nesting_depth != 0) {
-    for (vector<pair<CLFormula, string>>::iterator it = T.mCLaxioms.begin();
-      it != T.mCLaxioms.end(); it++) {
-        if (it->first.GetGoal().GetSize() > 1) {
-          params.mbNeedsCaseSplits = true;
-          break;
-        }
-    }
-  }
-  if (params.mbNeedsCaseSplits)
-    cout << "--- Support for case splits turned ON. " << endl;
-  else
-    cout << "--- Support for case splits turned OFF. " << endl;
+  if (params.max_nesting_depth != 0)
+    for (const auto &ax : T.mCLaxioms)
+      if (ax.first.GetGoal().GetSize() > 1)
+        params.mbNeedsCaseSplits = true;
+  cout << "--- Support for case splits turned " << (params.mbNeedsCaseSplits ? "ON. " : "OFF. ") << endl;
 
-
-  cout << "--------------------------------------------------------------------"
-       << endl;
+  cout << "--------------------------------------------------------------------" << endl;
   return eOK;
 }
 
@@ -263,6 +245,11 @@ ReturnValue SetUpEngineAndProveConjecture(proverParams &params, Theory &T,
                                           vector<tHint> &hints) {
   size_t numberOfCases = theorem.GetGoal().GetSize();
   size_t numberOfConjInCases = theorem.GetGoal().GetElement(0).GetSize();
+  if (params.eEngine == eGEO_ProvingEngine) { // larus/geo proves the conjecture as a whole
+    Geo_ProvingEngine engine(&T, params);
+    return ProveTheorem(params, T, engine, theorem, theoremName,
+                        theoremFileName, hints);
+  }
   if (numberOfCases == 1 && numberOfConjInCases > 1 &&
       theorem.GetNumOfExistVars() ==
           0) { // if there are more conjuncts in the goal
@@ -324,6 +311,27 @@ ReturnValue SetUpEngineAndProveConjecture(proverParams &params, Theory &T,
 
 // ---------------------------------------------------------------------------------------------------------------------------
 
+// ADGlib conjectures (any engine): the constant for a universal variable of the conjecture is the variable's name in lower case (A -> a),
+// with a number appended if that name is taken by a constant or a symbol
+static string NewConstantNamedAfter(Theory &T, const string &var) {
+  string base = var;
+  for (auto &ch : base) ch = (char)tolower((unsigned char)ch);
+  auto taken = [&](const string &s) {
+    Term t;
+    t.ReadNonCompoundString(s);
+    if (T.IsConstant(t) || T.mOccuringPredicateSymbols.count(s)) return true;
+    for (auto &f : T.mSignatureF) if (f.first == s) return true;
+    for (auto &p : T.mSignatureP) if (p.first == s) return true;
+    return false;
+  };
+  string s = base;
+  for (unsigned counter = 1; taken(s); counter++) s = base + to_string(counter);
+  T.mConstants.push_back(s);
+  return s;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+
 ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
                          CLFormula &theorem, const string &theoremName,
                          const string &theoremFileName,
@@ -342,7 +350,8 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
 
   map<string, string> instantiation;
   for (size_t i = 0, size = theorem.GetNumOfUnivVars(); i < size; i++) {
-    string constantName = T.MakeNewConstant();
+    string constantName = params.mbADGlib ? NewConstantNamedAfter(T, theorem.GetUnivVar(i))
+                                                                : T.MakeNewConstant();
     instantiation[theorem.GetUnivVar(i)] = constantName;
   }
 
@@ -380,6 +389,10 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
     proved = eConjectureNotProved;
     if (engine.ProveFromPremises(goalInstantiated, proof, ExistingAbducts)) {
       proved = eConjectureProved;
+      // larus/geo: Larus's exports follow if its proof was converted
+      bool geo = engine.GetKind() == eGEO_ProvingEngine;
+      if (geo && !static_cast<Geo_ProvingEngine &>(engine).mLarusProof)
+        break;
       std::size_t found = theoremFileName.find_last_of("/\\");
       string isminproof = params.shortest_proof ? "min" : "";
       string fileName =
@@ -390,7 +403,7 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
           << "The proof found size (without assumptions): "
            << proof.Size() - proof.NumOfAssumptions() << endl
            << flush;
-      if (params.mbSimp) {
+      if (params.mbSimp && !geo) { // larus/geo's proofs are already without unneeded steps
         if (engine.GetKind() == eSTL_ProvingEngine)
           proof.SimplifyByFormulae(goalInstantiated);
         else if (!params.shortest_proof) {
@@ -408,7 +421,7 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
              << proof.Size() - proof.NumOfAssumptions() << ")" << endl;
       }
 
-      if (params.eEngine != eSTL_ProvingEngine)
+      if (params.eEngine != eSTL_ProvingEngine && !geo)
         proof.CL2toCL();
 
       if (params.number_of_abducts > 0) {
@@ -442,12 +455,36 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
         cout << "--------------------- " << endl << endl;
       }
 
+      if (params.mbNoProof)
+        continue;
+
+      // the condensed proof, for each ADGlib conjecture: before the complete proof, in LaTeX and in the text export
+      string condensedLaTeX, condensedText;
+      if (params.mbADGlib && params.number_of_abducts == 0) {
+        string msg;
+        string e = CondenseCLProof(T, proof, condensedLaTeX, condensedText, msg);
+        cout << "Condensed proof: " << (e.empty() ? msg : "not made (" + e + ")") << endl << endl;
+      }
+      // the illustrations, for each ADGlib conjecture: the statement in words, the figure of the premises, the proof illustration
+      Illustrations illustrations;
+      if (params.mbADGlib && params.number_of_abducts == 0) {
+        bool made = geo && static_cast<Geo_ProvingEngine &>(engine).mFigureMade;
+        cout << "Illustrations: " << PrepareIllustrations(T, proof, made, illustrations) << endl << endl;
+      }
+
       ProofExport2LaTeX ex(fileName);
+      ex.SetCondensed(condensedLaTeX);
+      ex.SetIllustrations(illustrations);
+      if (params.mbADGlib && params.number_of_abducts == 0)
+        ex.SetGeometric(GeoPointConstants(proof));
       string sFileName(OUTPUT_FOLDER + "PROOF" + fileName + to_string(nbAbducts) + ".tex");
       ex.ToFile(T, proof, sFileName, params);
 
       if (params.show){
          ProofExport2Text ex(fileName);
+         ex.SetCondensed(condensedText);
+         if (params.mbADGlib && params.number_of_abducts == 0)
+           ex.SetGeometric(GeoPointConstants(proof));
          string sFileName("std::cout");
          ex.ToFile(T, proof, sFileName, params);
       }
@@ -462,6 +499,22 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
           cout << "CoqCorrect!";
         } else {
           cout << "CoqWrong!";
+          params.mbVerificationFailed = true;
+        }
+        cout << endl << endl;
+      }
+      if (params.mbCoqPlain && params.number_of_abducts == 0) {
+        ProofExport2CoqPlain excoq;
+        string sFileName3(OUTPUT_FOLDER + "PROOF" + fileName + "plain.v");
+        excoq.ToFile(T, proof, sFileName3, params);
+        cout << "Verifying Coq proof (no libraries; " << excoq.mNumTerms << " of " << excoq.mNumSteps
+             << " steps as proof terms) ... " << flush;
+        string s = "coqc -q " + sFileName3;
+        int rv = system(s.c_str());
+        if (!rv) {
+          cout << "CoqPlainCorrect!";
+        } else {
+          cout << "CoqPlainWrong!";
           params.mbVerificationFailed = true;
         }
         cout << endl << endl;
@@ -538,73 +591,159 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
 
 // ---------------------------------------------------------------------------------------------------------------------------
 
+// the role and the symbols (lower-case names: predicates, functions, constants) of a statement without spaces
+static string TPTPSymbols(const string &st, set<string> &symbols) {
+  size_t a = st.find(','), b = a == string::npos ? a : st.find(',', a + 1);
+  if (b == string::npos) return "";
+  bool quoted = false;
+  for (size_t i = b + 1; i < st.size(); i++) {
+    if (st[i] == '\'') quoted = !quoted;
+    if (quoted || !islower((unsigned char)st[i]) || (i > 0 && (isalnum((unsigned char)st[i - 1]) || st[i - 1] == '_' || st[i - 1] == '$')))
+      continue;
+    size_t j = i;
+    while (j < st.size() && (isalnum((unsigned char)st[j]) || st[j] == '_')) j++;
+    symbols.insert(st.substr(i, j - i));
+    i = j - 1;
+  }
+  return st.substr(a + 1, b - a - 1);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+
+// the statements of a TPTP file (includes resolved, also nested): the text from the start of a statement to its
+// closing ")" before the final "." at bracket depth 0; comments (% to the end of the line, /* ... */) are removed.
+// An include is resolved against the folder of the including file, then against the current directory, and then
+// against the parent folders of the including file.
+static bool ReadTPTPStatements(const string &file, vector<string> &statements, bool &adglib,
+                               bool inADGlib = false, int depth = 0) {
+  ifstream in(file, ios::in);
+  if (!in.good()) {
+    cout << "Error reading input file :" << file << endl;
+    return false;
+  }
+  stringstream buf;
+  buf << in.rdbuf();
+  const string text = buf.str();
+
+  string cur;
+  int brackets = 0;
+  bool quoted = false, dquoted = false;
+  for (size_t i = 0; i < text.size(); i++) {
+    char c = text[i];
+    if (!quoted && !dquoted) {
+      if (c == '%') { // a comment to the end of the line
+        while (i < text.size() && text[i] != '\n') i++;
+        continue;
+      }
+      if (c == '/' && i + 1 < text.size() && text[i + 1] == '*') { // a block comment
+        size_t e = text.find("*/", i + 2);
+        i = e == string::npos ? text.size() : e + 1;
+        continue;
+      }
+    }
+    if (c == '\'' && !dquoted) quoted = !quoted;
+    else if (c == '"' && !quoted) dquoted = !dquoted;
+    else if (!quoted && !dquoted) {
+      if (c == '(' || c == '[') brackets++;
+      else if (c == ')' || c == ']') brackets--;
+      // the end of a statement; as before, also with unbalanced brackets when the '.' is followed by a space or the end
+      else if (c == '.' && (brackets <= 0 || i + 1 == text.size() || isspace((unsigned char)text[i + 1]))) {
+        brackets = 0;
+        string st;
+        for (char x : cur)
+          if (!isspace((unsigned char)x)) st += x;
+        cur.clear();
+        if (st.empty()) continue;
+        if (st.compare(0, 8, "include(") == 0) { // include('file') or include('file',[names])
+          size_t q1 = st.find('\''), q2 = q1 == string::npos ? q1 : st.find('\'', q1 + 1);
+          if (q2 == string::npos) {
+            cout << "Input error: cannot read the include statement " << st << endl;
+            return false;
+          }
+          if (st.find('[') != string::npos)
+            cout << "Warning: the selection in " << st << " is ignored; the whole file is included." << endl;
+          string name = st.substr(q1 + 1, q2 - q1 - 1);
+          string dir = dirnameOf(file);
+          string path = dir.empty() ? name : dir + "/" + name;
+          if (!ifstream(path).good() && ifstream(name).good())
+            path = name;
+          if (!ifstream(path).good()) {   // not found as before: in the parent folders of the including file
+            error_code ec;
+            filesystem::path d = filesystem::absolute(dir.empty() ? "." : dir, ec);
+            for (d = d.lexically_normal(); !ec && d.has_parent_path() && d != d.parent_path(); d = d.parent_path()) {
+              filesystem::path candidate = d.parent_path() / name;
+              if (ifstream(candidate.string()).good()) {
+                path = candidate.string();
+                break;
+              }
+            }
+          }
+          if (depth > 20) {
+            cout << "Input error: includes nested too deep (" << path << ")" << endl;
+            return false;
+          }
+          cout << "       Including file : " << path << endl;
+          bool fromADGlib = inADGlib || name.find("ADGlib") != string::npos;
+          if (fromADGlib) adglib = true;
+          if (!ReadTPTPStatements(path, statements, adglib, fromADGlib, depth + 1))
+            return false;
+        } else {
+          statements.push_back(st);
+        }
+        continue;
+      }
+    }
+    cur += c;
+  }
+  for (char x : cur)
+    if (!isspace((unsigned char)x)) {
+      cout << "Input error: the text at the end of " << file << " is not a complete statement" << endl;
+      return false;
+    }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------
+
 ReturnValue ReadTPTPConjecture(const string inputFile, proverParams &params,
                                Theory &T, CLFormula &theorem,
                                string &theoremName, vector<tHint> &hints) {
   if (params.input_format != eTPTP)
     return eWrongFormatParameter;
-  ifstream tptpconjecture(inputFile, ios::in);
-  string s, str;
   cout << endl
        << "--------------------------------------------------------------------"
        << endl;
   cout << "--- Reading axioms and conjecture : " << endl;
-  if (tptpconjecture.good()) {
-    while (getline(tptpconjecture, s)) {
-      if (s != "" && s.at(0) != '%') {
-        // we assume include command are on a single line and filename does
-        // not contain closing parenthesis. we do not support nested inclusion.
-        string str_input = string("include");
-        size_t found_input = s.find(str_input);
-        if (found_input != string::npos) {
-          size_t found_dot = s.find(").", found_input + 1);
-          if (found_input != string::npos) {
-            string filename = dirnameOf(inputFile);
-            if (filename.empty())
-              filename =
-                  s.substr(found_input + str_input.size() + 2,
-                           found_dot - found_input - str_input.size() - 3);
-            else
-              filename +=
-                  "/" +
-                  s.substr(found_input + str_input.size() + 2,
-                           found_dot - found_input - str_input.size() - 3);
-            cout << "       Including file : " << filename << endl;
-            ifstream input_file(filename, ios::in);
-            if (input_file.good()) {
-              string ss;
-              while (getline(input_file, ss)) {
-                if (ss != "" && ss.at(0) != '%')
-                  str += ss;
-              }
-            } else {
-              cout << "Error reading input file :" << filename << endl;
-              return eBadOrMissingInputFile;
-            }
-          } else
-            str += s;
-        } else
-          str += s;
-      }
-    }
-    tptpconjecture.close();
-  } else
+  if (!ifstream(inputFile).good())
     return eBadOrMissingInputFile;
+  vector<string> statements;
+  if (!ReadTPTPStatements(inputFile, statements, params.mbADGlib))
+    return eBadOrMissingInputFile;
+  // ADGlib input: every predicate and function symbol and every constant of the axioms and the conjecture (included
+  // files too) must be one of ADGlib's (ADGLib_signature.h); hints are not checked (they name axioms)
+  for (const string &st : statements) {
+    if (!params.mbADGlib) break;
+    set<string> symbols;
+    if (TPTPSymbols(st, symbols) == "hint") continue;
+    for (const string &f : symbols)
+      if (!IsADGlibSymbol(f)) {
+        string name = st.substr(st.find('(') + 1, st.find(',') - st.find('(') - 1);
+        cout << "       Not an ADGlib input: " << f << " (in " << name << ") is not in ADGlib" << endl;
+        params.mbADGlib = false;
+        break;
+      }
+  }
 
   string statementName, ordinal;
   CLFormula cl, hint;
   Fact justification;
 
-  str = SkipChar(str, ' ');
-
-  string strfof("fof");
-  size_t found1 = str.find(strfof);
-
-  while (found1 != string::npos) {
-    size_t found2 = str.find(".", found1 + 1);
-    if (found2 == string::npos)
-      return eErrorReadingAxioms;
-    s = str.substr(found1, found2 - found1);
+  unsigned skipped = 0;   // cnf, tff, ... statements are ignored, as before
+  for (const string &s : statements) {
+    if (s.compare(0, 4, "fof(") != 0) {
+      skipped++;
+      continue;
+    }
     fofType type = eAny;
 
     if (cl.ReadTPTPStatement(s, statementName, ordinal, justification, type)) {
@@ -719,12 +858,13 @@ ReturnValue ReadTPTPConjecture(const string inputFile, proverParams &params,
              << "; proof step: " << ordinal
              << "; justification: " << justification << endl;
       }
-    } else
+    } else {
+      cout << "Error: cannot read the statement " << s << endl;
       return eErrorReadingAxioms;
-
-    str = str.substr(found2 + 1, str.size() - found2 - 1);
-    found1 = str.find(strfof);
+    }
   }
+  if (skipped > 0)
+    cout << "Warning: " << skipped << " statements other than fof (cnf, tff, ...) are ignored." << endl;
 
   if (theoremName == "")
     return eNoConjectureGiven;

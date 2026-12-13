@@ -8,7 +8,7 @@
 #include "Utils.h"
 #include "TPTPSupport.h"
 #include "ConstructionPlan.h"
-#include "ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
 #include "../common.h"
 #include "../CLTheory/Theory.h"
 

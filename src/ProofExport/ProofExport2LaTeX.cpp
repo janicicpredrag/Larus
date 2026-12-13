@@ -1,6 +1,7 @@
 #include "ProofExport2LaTeX.h"
 #include "CLProof/CLProof.h"
 #include "CLTheory/Formula.h"
+#include "ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h"
 #include <string>
 
 // ---------------------------------------------------------------------------------
@@ -32,6 +33,11 @@ void ProofExport2LaTeX::modifyWitnessName(string w) {
 string ProofExport2LaTeX::beautify(string w) {
   if (mWitnesses.find(w) != mWitnesses.end())
     return (mWitnesses.find(w)->second);
+  if (mGeometric && mPointConstants.count(w)) {   // p_a -> A
+    string s = mPointConstants.find(w)->second.substr(2);
+    for (char &c : s) c = (char)toupper((unsigned char)c);
+    return s;
+  }
   return w;
 }
 
@@ -78,16 +84,46 @@ void ProofExport2LaTeX::OutputCLFormula(ofstream &outfile, const CLFormula &cl,
 
 // ---------------------------------------------------------------------------------
 
+// a value of an instantiation: in geometric notation for an ADGlib conjecture
+string ProofExport2LaTeX::InstantiationValue(const string &v) {
+  if (mGeometric) {
+    string w = GeoTermWords(v, GeometricConstants());
+    if (!w.empty()) return w;
+  }
+  return latexize(SMT2Bracketed(beautify(v)));
+}
+
+// ---------------------------------------------------------------------------------
+
+map<string, string> ProofExport2LaTeX::GeometricConstants() {   // the theorem's constants and the witnesses as points
+  map<string, string> constants = mPointConstants;
+  for (auto &w : mWitnesses) {
+    string p = "p_";
+    for (char c : w.second) p += (char)tolower((unsigned char)c);
+    constants[w.first] = p;
+  }
+  return constants;
+}
+
+// ---------------------------------------------------------------------------------
+
 void ProofExport2LaTeX::OutputFact(ofstream &outfile, const Fact &f) {
+  if (mGeometric) {   // in words, as in the condensed proof, but faithful
+    string s = GeoFactWords(f, GeometricConstants());
+    if (!s.empty()) {
+      outfile << "\\mbox{" << s << "}";
+      return;
+    }
+  }
   if (f.GetName() == sBOT)
     outfile << "\\bot";
   else if (f.GetName() == sTOP)
     outfile << "\\top";
   else {
     if (f.GetName() == EQ_NATIVE_NAME) {
-      outfile << beautify(f.GetArg(0).ToTPTPString()) << " = " << beautify(f.GetArg(1).ToTPTPString());
+      outfile << latexize(beautify(f.GetArg(0).ToTPTPString())) << " = " << latexize(beautify(f.GetArg(1).ToTPTPString()));
     } else if (f.GetName() == PREFIX_NEGATED + EQ_NATIVE_NAME) {
-      outfile << beautify(f.GetArg(0).ToTPTPString()) << " \\neq " << beautify(f.GetArg(1).ToTPTPString());
+      outfile << latexize(beautify(f.GetArg(0).ToTPTPString())) << " \\neq " << latexize(beautify(f.GetArg(1).ToTPTPString()));
     } else {
       int ns = PREFIX_NEGATED.size();
       if (f.GetName().find(PREFIX_NEGATED) == 0)
@@ -143,9 +179,19 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
 
   outfile << "\\title{Proof of theorem ,," << latexize(p.GetTheoremName())
           << "``}" << endl;
-  outfile << "\\author{CLprover}" << endl;
+  outfile << "\\author{Larus prover}" << endl;
 
   outfile << "\\maketitle" << endl << endl;
+
+  outfile << "\\begin{theorem}" << endl;
+  OutputCLFormula(outfile, p.GetTheorem(), latexize(p.GetTheoremName()));
+  outfile << "\\end{theorem}" << endl << endl;
+
+  mOldIllustration = params.mbGCLCpredicates;
+  if (!mIllustrations.statement.empty())   // ADGlib conjectures: the statement in words and the figure of the premises
+    outfile << mIllustrations.statement << endl << endl;
+  if (!mIllustrations.premisesTikZ.empty())
+    outfile << "\\begin{center}\\input{" << mIllustrations.premisesTikZ << "}\\end{center}" << endl << endl;
 
   if (T.NumberOfOriginalAxioms() > 0) {
     outfile << "\\noindent " << endl;
@@ -190,12 +236,16 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
     outfile << "\\hrulefill" << endl << endl;
   }
 
-  outfile << "\\begin{theorem}" << endl;
-  OutputCLFormula(outfile, p.GetTheorem(), latexize(p.GetTheoremName()));
-  outfile << "\\end{theorem}" << endl << endl;
-
   outfile << "\\newcounter{proofstepnum}" << endl;
   outfile << "\\setcounter{proofstepnum}{0}" << endl << endl;
+
+  if (!mCondensed.empty()) {   // ADGlib conjectures: the condensed proof and the proof illustration, then the full proof
+    outfile << "\\newpage" << endl << "\\section*{Proof outline}" << endl << endl;
+    outfile << mCondensed << endl;
+    OutputProofIllustration(outfile);
+    outfile << "\\newpage" << endl << "\\section*{Full proof}" << endl << endl;
+    outfile << "\\setcounter{proofstepnum}{0}" << endl << endl;
+  }
 
   outfile << "\\VerbatimFootnotes" << endl;
   outfile << "\\noindent{\\em Proof:}";
@@ -215,7 +265,7 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
       outfile << " an";
     outfile << " arbitrary ";
     for (unsigned i = 0; i < p.GetTheorem().GetNumOfUnivVars(); i++) {
-      outfile << "$" << inst.find(p.GetTheorem().GetUnivVar(i))->second << "$";
+      outfile << "$" << beautify(inst.find(p.GetTheorem().GetUnivVar(i))->second) << "$";
       if (i + 1 != p.GetTheorem().GetNumOfUnivVars())
         outfile << ", ";
     }
@@ -272,17 +322,30 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
 
 // ---------------------------------------------------------------------------------
 
+// ADGlib conjectures: the premises (grey) and the goal (red) on the figure
+void ProofExport2LaTeX::OutputProofIllustration(ofstream &outfile) {
+  if (mIllustrations.proofTikZ.empty()) return;
+  outfile << "\\begin{center}\\input{" << mIllustrations.proofTikZ << "}\\end{center}" << endl;
+  outfile << "\\begin{center}{\\small The premises (grey) and the goal (red).}\\end{center}" << endl << endl;
+}
+
+// ---------------------------------------------------------------------------------------
+
 void ProofExport2LaTeX::OutputEpilogue(ofstream &outfile) {
   outfile << endl << "\\begin{flushright}" << endl;
   outfile << "$\\Box$" << endl;
   outfile << "\\end{flushright}" << endl;
 
   outfile << endl << "\\vspace{5pt}" << endl << "\\noindent" << endl << endl;
-  outfile << "\% " << endl;
-  outfile << "\\begin{center}" << endl;
-  outfile << "\\input{PROOF" + mFileName + "_illustration_predicates.tkz}" << endl;
-  outfile << "\\end{center}" << endl;
-  outfile << endl;
+  if (!mIllustrations.proofTikZ.empty()) {
+    if (mCondensed.empty()) OutputProofIllustration(outfile);   // otherwise after the proof outline
+  } else if (mOldIllustration) {
+    outfile << "\% " << endl;
+    outfile << "\\begin{center}" << endl;
+    outfile << "\\input{PROOF" + mFileName + "_illustration_predicates.tkz}" << endl;
+    outfile << "\\end{center}" << endl;
+    outfile << endl;
+  }
 
   outfile << "\\end{document}" << endl;
 }
@@ -368,7 +431,7 @@ void ProofExport2LaTeX::OutputProof(ofstream &outfile, const CLProof &p,
            j++) {
         outfile << " $" << latexize(SMT2Bracketed(beautify(instantiation[j].first))) << "$"
                 << " $\\mapsto$ "
-                << " $" << latexize(SMT2Bracketed(beautify(instantiation[j].second))) << "$";
+                << " $" << InstantiationValue(instantiation[j].second) << "$";
         if (j + 1 != instantiation.size() - new_witnesses.size())
           outfile << ", ";
       }

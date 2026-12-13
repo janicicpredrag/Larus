@@ -1,6 +1,6 @@
 #include "ProvingEngine/STL_Engine/STL_FactsDatabase.h"
 #include <iostream>
-#include "GeometricReasoningToolkit/ADGLib_signature.h"
+#include "ProvingEngine/GEO_Engine/ADGLib_signature.h"
 
 using namespace std;
 

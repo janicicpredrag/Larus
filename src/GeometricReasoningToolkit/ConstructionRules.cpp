@@ -3,7 +3,7 @@
 #include <algorithm>
 #include "ConstructionRules.h"
 #include "ConstructionPlan.h"
-#include "ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
 
 // -----------------------------------------------------------------------------------------------
 

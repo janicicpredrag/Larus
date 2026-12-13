@@ -264,6 +264,7 @@ string SMT2Bracketed(const string& s)
             if (openBrackets == 0) {
               return arg;
             }
+            arg += ','; // a nested term is followed by the next argument (removed before ")")
           }
           ind++;
         }

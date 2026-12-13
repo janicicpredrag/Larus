@@ -24,9 +24,11 @@ private:
   void OutputProofEnd(ofstream &outfile, const EFQ *efq, unsigned);
   void OutputProofEnd(ofstream &outfile, const ByNegIntro *bni, unsigned level);
   void modifyWitnessName(string w);
+  string Witnesses(const CLProof &p, const ConjunctionFormula &f);
   string beautify(const string& w);
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
+  const CLProof *mpTheorem = nullptr;   // the proof of the theorem (its goal, for the witnesses of exists)
 };
 
 #endif // PROOFEXPORT2COQ_H

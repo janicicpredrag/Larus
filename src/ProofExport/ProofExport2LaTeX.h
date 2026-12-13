@@ -1,11 +1,17 @@
 #ifndef PROOFEXPORT2LATEX_H
 #define PROOFEXPORT2LATEX_H
 
+#include "ProvingEngine/GEO_Engine/Geo_ProvingEngine.h"
 #include "ProofExport.h"
 
 class ProofExport2LaTeX : public ProofExport {
 public:
   ProofExport2LaTeX(string &filename) { mFileName = filename; }
+  void SetCondensed(const string &latex) { mCondensed = latex; }   // the condensed proof, put before the complete one
+  // the statement in words and the figure of the premises (after the theorem), the proof illustration (at the end)
+  void SetIllustrations(const Illustrations &illustrations) { mIllustrations = illustrations; }
+  // an ADGlib conjecture: the facts of the complete proof in geometric notation, the constants of the theorem as its points
+  void SetGeometric(const map<string, string> &pointConstants) { mGeometric = true; mPointConstants = pointConstants; }
 
 private:
   void OutputFact(ofstream &outfile, const Fact &f);
@@ -19,6 +25,7 @@ private:
                       proverParams &params);
   void OutputProof(ofstream &outfile, const CLProof &p, unsigned level);
   void OutputEpilogue(ofstream &outfile);
+  void OutputProofIllustration(ofstream &outfile);
   void OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level);
   void OutputProofEnd(ofstream &outfile, const ByAssumption *ba,
                       unsigned level);
@@ -28,9 +35,16 @@ private:
 
   void modifyWitnessName(string w);
   string beautify(string w);
+  string InstantiationValue(const string &v);
+  map<string, string> GeometricConstants();
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
   string mFileName;
+  string mCondensed;
+  Illustrations mIllustrations;
+  bool mOldIllustration = false;   // -gclcp: Larus's illustration of the proof
+  bool mGeometric = false;
+  map<string, string> mPointConstants;   // c39 -> p_a
 };
 
 #endif // PROOFEXPORT2LATEX_H

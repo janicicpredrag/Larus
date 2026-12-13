@@ -1,0 +1,1369 @@
+// ADGlibSpecification2Diagram.cpp (2026-12-08): the figure of the premises of a conjecture, a port of the
+// geometricReasoningToolkit (state of 2026-12-06, commit 6bd38eda) into the prover.
+//
+// 1. Construction plan: some points are chosen as free points (subsets of the points, most free points first; a
+//    triangle given by not_collinear is tried first). The premises are then turned into constructions by the rules of
+//    tools/data/definitions.p and construction_rules.p (one-premise rules, each fact also in the forms of
+//    symmetries.p; the first rule in file order that matches some form wins); two location constraints of a point
+//    (on_line, on_circle) give an intersection; a point with one location constraint is chosen at random on it.
+//    Non-degeneracy, order and orientation facts are only checked in the diagram.
+// 2. Coordinates: the plan is instantiated with random free points (up to 2000 attempts) until all points are on the
+//    canvas and all conditions hold.
+// 3. Output: <base>_premises.gcl (GCLC figure), <base>_construction_plan.txt, <base>_statement.tex (the statement in
+//    words) and <conjecture>_exists.gcl (the figure as a GCLC procedure over the points p_<x>).
+// Differences to the toolkit: a fixed random seed (reproducible figures), a time limit, the NDG names of ADGlib in the
+// plan, ~p read as not_p, the exact pi in the centre of an arc.
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <random>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+#include <unistd.h>
+#include <sys/wait.h>
+#include "ADGlibSpecification2Diagram.h"
+#include "ADGlibGeoProof.h"
+#include "ADGlibProverData.h"
+#include "ADGLib_signature.h"
+
+namespace adglibgeoprover {
+
+namespace fig {
+
+double TIME_LIMIT = 20; unsigned SEED = 1; bool VERBOSE = false;
+// Second pass (2026-12-08): a premise whose points are all fixed by the construction ("critical") is kept as a numerical
+// check instead of rejecting the plan; the diagram is accepted only if the premise holds in its coordinates.
+static bool CHECKS = false;
+
+// ---------------------------------------------------------------------------------------
+
+static bool isCheckable(const string& p) {
+    static const set<string> C = {string(COLLINEAR), string(ON_LINE), string(ON_CIRCLE), string(CONG), string(PERP), string(PARALLEL), string(MIDPOINT), string(FOOT),
+                                  string(CIRCUMCENTER), string(CONCYCLIC), string(ISOSCELES), string(RIGHT_ANGLE), string(BETWEEN)};
+    return C.count(p) > 0; }
+static chrono::steady_clock::time_point START;
+
+// ---------------------------------------------------------------------------------------
+
+static double since() { return chrono::duration<double>(chrono::steady_clock::now() - START).count(); }
+struct Timeout {};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Facts
+
+struct DF { string p; vector<TermP> a; };   // p: predicate, "=" for an equation
+
+// ---------------------------------------------------------------------------------------
+
+static string ts(const TermP& t, const char* sep = ",") {
+    if (t->args.empty()) return t->name;
+    string s = t->name + "("; for (size_t i = 0; i < t->args.size(); i++) s += (i ? sep : "") + ts(t->args[i], sep); return s + ")";
+}
+
+// ---------------------------------------------------------------------------------------
+
+static string fstr(const DF& f, const char* sep = ",") {
+    if (f.p == "=" && f.a.size() == 2) return ts(f.a[0], sep) + " = " + ts(f.a[1], sep);
+    string s = f.p + "("; for (size_t i = 0; i < f.a.size(); i++) s += (i ? sep : "") + ts(f.a[i], sep); return s + ")";
+}
+
+// ---------------------------------------------------------------------------------------
+
+static bool cmp(const TermP& t) { return !t->args.empty(); }
+
+// ---------------------------------------------------------------------------------------
+
+static TermP mk(const string& n) { auto t = make_shared<Term>(); t->name = n; return t; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNotEq(const string& p) { return p == NEG_EQ; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNotColl(const string& p) { return p == NEG_COLL; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNotPerp(const string& p) { return p == NEG_PERP; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNegParallel(const string& p) { return p == NEG_PARALLEL || p == NEG_COLL4; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isCheckOnly(const string& p) {
+    return p == FULL_ANGLE_EQ || p == FULL_ANGLE_VAL || p == RATIO_VAL || p == SAME_ORIENTATION || p == SAME_ANGLE_TYPE || p == SAME_BETWEENNESS;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNegNDG(const string& p) { return isNotEq(p) || isNotColl(p) || isNotPerp(p) || isNegParallel(p) || isCheckOnly(p); }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNonConstructive(const string& p) { return isNegNDG(p) || p == ON_OPP_SIDES || p == ON_SAME_SIDE || p == ON_SAME_POINT_SIDE; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNumericConstant(const string& s) {
+    auto digits = [](const string& t) { return !t.empty() && t.find_first_not_of("0123456789") == string::npos; };
+    const size_t nd = DEG_PREFIX.size(), nr = RATIO_PREFIX.size();
+    if (s.rfind(DEG_PREFIX, 0) == 0) return digits(s.substr(nd));
+    if (s.rfind(RATIO_PREFIX, 0) != 0) return false;
+    size_t u = s.find('_', nr);
+    return u != string::npos && digits(s.substr(nr, u - nr)) && digits(s.substr(u + 1));
+}
+
+// ---------------------------------------------------------------------------------------
+
+// a literal of the input as a fact: ~p(..) is not_p(..), X != Y is not_equal(X,Y)
+static bool toDF(const FormP& f, DF& d) {
+    if (f->kind == "atom") { d.p = f->pred; d.a = f->args; return true; }
+    if (f->kind == "eq") { d.p = "="; d.a = f->args; return true; }
+    if (f->kind == "true") { d.p = "$true"; return true; }
+    if (f->kind == "not" && f->sub[0]->kind == "eq") { d.p = string(NEG_EQ); d.a = f->sub[0]->args; return true; }
+    if (f->kind == "not" && f->sub[0]->kind == "atom") { d.p = string(NEG_PREFIX) + f->sub[0]->pred; d.a = f->sub[0]->args; return true; }
+    return false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rules (ConstructionRules.cpp)
+
+struct CRule {
+    string name; vector<DF> cons, defs, out, ndg;
+    set<string> defPts, needed, consVars;
+};
+
+// ---------------------------------------------------------------------------------------
+
+static void leaves(const TermP& t, set<string>& s) { if (t->args.empty()) s.insert(t->name); else for (auto& u : t->args) leaves(u, s); }
+
+// ---------------------------------------------------------------------------------------
+
+static bool readRule(const string& name, FormP f, CRule& R) {
+    R.name = name;
+    while (f->kind == "all") f = f->sub[0];
+    vector<FormP> prem, goal; FormP g = f;
+    if (f->kind == "imp") { conjuncts(f->sub[0], prem); g = f->sub[1]; }
+    if (g->kind == "or") g = g->sub[0];
+    conjuncts(g, goal);
+    set<string> lhs;
+    for (auto& pf : prem) {
+        DF x; if (!toDF(pf, x)) return false;
+        for (auto& t : x.a) lhs.insert(ts(t));
+        if (x.p == BETWEEN) R.ndg.push_back(x);   // processed as usual, but kept as a condition too
+        if (isNonConstructive(x.p)) R.ndg.push_back(x);
+        else if (x.p == "=" && !cmp(x.a[0])) {         // X = f(..) defines the point X
+            R.defs.push_back(x); R.defPts.insert(x.a[0]->name);
+            for (auto& u : x.a[1]->args) R.needed.insert(ts(u));
+        } else {
+            R.cons.push_back(x);
+            for (auto& t : x.a) leaves(t, R.consVars);
+        }
+    }
+    for (auto& gf : goal) {
+        DF x; if (!toDF(gf, x)) return false;
+        if (x.p == "$true") continue;
+        if (x.p == ON_LINE || x.p == ON_CIRCLE) { R.out.push_back(x); for (size_t i = 1; i < x.a.size(); i++) R.needed.insert(ts(x.a[i])); }
+        else if (x.p == "=") {
+            for (auto& u : x.a[1]->args) R.needed.insert(ts(u));
+            if (!lhs.count(ts(x.a[0]))) { R.defs.push_back(x); R.defPts.insert(ts(x.a[0])); }   // a fresh point: auxiliary
+            else R.out.push_back(x);
+        } else R.out.push_back(x);
+    }
+    return true;
+}
+
+static unsigned OBJ = 0;   // counter of the auxiliary points AUXP<n>
+
+// ---------------------------------------------------------------------------------------
+
+static TermP subst(const TermP& t, const map<string, string>& m) {
+    if (t->args.empty()) { auto it = m.find(t->name); return it == m.end() ? t : mk(it->second); }
+    auto r = make_shared<Term>(); r->name = t->name; for (auto& u : t->args) r->args.push_back(subst(u, m)); return r;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static DF instFact(const DF& f, map<string, string>& m) {
+    DF o; o.p = f.p;
+    for (auto& t : f.a) {
+        if (cmp(t)) o.a.push_back(subst(t, m));
+        else if (m.count(t->name)) o.a.push_back(mk(m[t->name]));
+        else if (t->isVar) { string O = "AUXP" + to_string(OBJ++); m[t->name] = O; o.a.push_back(mk(O)); }   // a new auxiliary point
+        else o.a.push_back(t);
+    }
+    return o;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static CRule instantiate(const CRule& R, map<string, string>& m) {
+    CRule r;
+    for (auto& f : R.out) r.out.push_back(instFact(f, m));
+    for (auto& f : R.ndg) r.ndg.push_back(instFact(f, m));
+    for (auto& f : R.cons) r.cons.push_back(instFact(f, m));
+    for (auto& f : R.defs) r.defs.push_back(instFact(f, m));
+    for (auto& v : R.defPts) if (m.count(v)) r.defPts.insert(m[v]);
+    for (auto& v : R.needed) if (m.count(v)) r.needed.insert(m[v]);
+    return r;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// matching a rule premise against a fact: variables bind to points or constants
+static bool matchT(const TermP& p, const TermP& g, map<string, string>& b) {
+    if (p->isVar && p->args.empty()) {
+        if (cmp(g)) return false;
+        auto it = b.find(p->name); if (it != b.end()) return it->second == g->name;
+        b[p->name] = g->name; return true;
+    }
+    if (p->name != g->name || p->args.size() != g->args.size()) return false;
+    for (size_t i = 0; i < p->args.size(); i++) if (!matchT(p->args[i], g->args[i], b)) return false;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static bool matchF(const DF& p, const DF& g, map<string, string>& b) {
+    if (p.p != g.p || p.a.size() != g.a.size()) return false;
+    for (size_t i = 0; i < p.a.size(); i++) if (!matchT(p.a[i], g.a[i], b)) return false;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Symmetries (symmetries.p): permutations of the points of a fact kind; the group they generate
+
+static map<string, vector<vector<unsigned>>> SYM;
+
+// ---------------------------------------------------------------------------------------
+
+static bool readSymmetries(const string& file) {
+    auto f = RuleFiles().find(file); if (f == RuleFiles().end()) return false;
+    const string& all = f->second;
+    istringstream in(all);
+    string text, line;
+    while (getline(in, line)) { size_t p = line.find('%'); text += (p == string::npos ? line : line.substr(0, p)) + "\n"; }
+    map<string, vector<vector<unsigned>>> gens;
+    regex re("symmetry\\(\\s*'([^']*)'\\s*,\\s*\\[([^\\]]*)\\]\\s*\\)");
+    for (sregex_iterator it(text.begin(), text.end(), re), end; it != end; ++it) {
+        vector<unsigned> perm; stringstream ps((*it)[2].str()); string x;
+        while (getline(ps, x, ',')) perm.push_back((unsigned)stoul(x));
+        gens[(*it)[1].str()].push_back(perm);
+    }
+    for (auto& [kind, gs] : gens) {
+        size_t n = gs[0].size(); vector<unsigned> id(n); for (unsigned k = 0; k < n; k++) id[k] = k;
+        vector<vector<unsigned>> group = {id}; set<vector<unsigned>> seen = {id};
+        for (size_t q = 0; q < group.size(); q++)
+            for (auto& g : gs) {
+                if (g.size() != n) continue;
+                vector<unsigned> h(n); for (unsigned k = 0; k < n; k++) h[k] = group[q][g[k]];
+                if (seen.insert(h).second) group.push_back(h);
+            }
+        SYM[kind] = group;
+    }
+    return !SYM.empty();
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the kind of a fact: its name, or for an equation the function symbols of the sides ('full_angle=_')
+static string symKind(const DF& f, vector<string>& pts, vector<pair<string, unsigned>>& shape) {
+    for (auto& t : f.a) {
+        if (cmp(t)) {
+            for (auto& u : t->args) if (cmp(u)) return "";
+            shape.push_back({t->name, (unsigned)t->args.size()});
+            for (auto& u : t->args) pts.push_back(u->name);
+        } else { shape.push_back({"", 1}); pts.push_back(t->name); }
+    }
+    if (f.p == "=" && f.a.size() == 2) return (shape[0].first.empty() ? "_" : shape[0].first) + "=" + (shape[1].first.empty() ? "_" : shape[1].first);
+    for (auto& s : shape) if (!s.first.empty()) return "";
+    return f.p;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static vector<DF> symForms(const DF& f) {
+    vector<string> pts; vector<pair<string, unsigned>> shape;
+    string kind = symKind(f, pts, shape);
+    auto it = SYM.find(kind);
+    if (kind.empty() || it == SYM.end() || it->second[0].size() != pts.size()) return {f};
+    vector<DF> forms; set<string> seen;
+    for (auto& perm : it->second) {
+        DF g; g.p = f.p; size_t k = 0;
+        for (auto& s : shape) {
+            if (s.first.empty()) g.a.push_back(mk(pts[perm[k++]]));
+            else { auto t = make_shared<Term>(); t->name = s.first; for (unsigned a = 0; a < s.second; a++) t->args.push_back(mk(pts[perm[k++]])); g.a.push_back(t); }
+        }
+        if (seen.insert(fstr(g)).second) forms.push_back(g);
+    }
+    return forms;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Construction plan (ConstructionPlan.cpp)
+
+// ---------------------------------------------------------------------------------------
+
+static vector<CRule> DEFS, CONS, PAIRS;   // PAIRS: two-premise rules (data/pair_rules.p)
+enum Kind { NoNewVars, NewVars };
+
+struct Plan {
+    vector<string> vars; vector<DF> prem;
+    vector<DF> input, output; map<string, DF> ndgs;   // NDGs keyed by their text (a set)
+    vector<DF> checks;   // second pass: premises with all points fixed, checked numerically
+    set<string> fixed;
+    bool isFixed(const string& p) const { return fixed.count(p) > 0; }
+    void addNDG(const DF& f) { ndgs[fstr(f)] = f; }
+    bool allFixed(const DF& f, size_t from) const { for (size_t i = from; i < f.a.size(); i++) if (!isFixed(ts(f.a[i]))) return false; return true; }
+    bool allFixed(const TermP& t) const { for (auto& u : t->args) if (!isFixed(ts(u))) return false; return true; }
+    bool fixity(const set<string>& pts) const { for (auto& v : pts) if (!isNumericConstant(v) && !isFixed(v)) return false; return true; }
+
+    bool applyRule(bool bDefs, Kind kind, const DF& form, const CRule& rule) {
+        if (rule.cons.size() != 1) return false;
+        if (kind == NoNewVars && !rule.defPts.empty()) return false;
+        if (kind == NewVars && rule.defPts.empty()) return false;
+        map<string, string> b; if (!matchF(rule.cons[0], form, b)) return false;
+        map<string, string> inst;
+        for (auto& [k, v] : b) if (rule.consVars.count(k) && !rule.defPts.count(k)) inst[k] = v;
+        CRule r = instantiate(rule, inst);
+        for (auto& o : r.out) if (o.p == "=" && isFixed(ts(o.a[0]))) return false;   // would redefine a constructed point
+        set<string> fixedTmp = fixed; unsigned objc = OBJ;
+        for (auto& d : r.defPts) fixed.insert(d);
+        if (bDefs || fixity(r.needed)) {
+            if (VERBOSE) cerr << "fig:   " << fstr(form) << " by " << rule.name << endl;
+            for (auto& o : r.out) {
+                if (o.p == "=") { output.push_back(o); fixed.insert(ts(o.a[0])); }
+                else input.push_back(o);
+            }
+            for (auto& d : r.defs) output.push_back(d);
+            for (auto& n : r.ndg) addNDG(n);
+            return true;
+        }
+        fixed = fixedTmp; OBJ = objc;
+        return false;
+    }
+    // the fact (in some form) by a definition, then by a construction rule without, then with new points
+    bool applyRules(const DF& f) {
+        vector<DF> forms = symForms(f);
+        auto relevant = [&](const CRule& R) { for (auto& c : R.cons) if (c.p == f.p) return true; return false; };
+        for (auto& R : DEFS) if (relevant(R)) for (auto& g : forms) if (applyRule(true, NoNewVars, g, R)) return true;
+        for (Kind k : {NoNewVars, NewVars})
+            for (auto& R : CONS) if (relevant(R)) for (auto& g : forms) if (applyRule(false, k, g, R)) return true;
+        return false;
+    }
+    // a two-premise rule (pair_rules.p): both premises in the input (in some form), the points of the line placed, the
+    // two points to put on it not yet placed; the premises are replaced by the rule's conclusions
+    bool pairRules() {
+        for (auto& R : PAIRS) {
+            if (R.cons.size() != 2) continue;
+            for (size_t i = 0; i < input.size(); i++) if (input[i].p == R.cons[0].p)
+                for (size_t j = 0; j < input.size(); j++) if (j != i && input[j].p == R.cons[1].p)
+                    for (auto& g1 : symForms(input[i])) for (auto& g2 : symForms(input[j])) {
+                        map<string, string> b; if (!matchF(R.cons[0], g1, b) || !matchF(R.cons[1], g2, b)) continue;
+                        map<string, string> inst; for (auto& [k, v] : b) if (R.consVars.count(k) && !R.defPts.count(k)) inst[k] = v;
+                        unsigned objc = OBJ; CRule r = instantiate(R, inst);
+                        bool ok = true;
+                        for (auto& o : r.out) if (o.p == ON_LINE && isFixed(ts(o.a[0]))) ok = false;   // only points not yet placed
+                        set<string> fixedTmp = fixed; for (auto& d : r.defPts) fixed.insert(d);   // the auxiliary point O
+                        if (!ok || !fixity(r.needed)) { fixed = fixedTmp; OBJ = objc; continue; }
+                        if (VERBOSE) cerr << "fig:   " << fstr(input[i]) << ", " << fstr(input[j]) << " by " << R.name << endl;
+                        for (auto& d : r.defs) output.push_back(d);
+                        for (auto& n : r.ndg) addNDG(n);
+                        input.erase(input.begin() + max(i, j)); input.erase(input.begin() + min(i, j));
+                        for (auto& o : r.out) input.push_back(o);
+                        return true;
+                    }
+        }
+        return false;
+    }
+    bool overconstrained(const DF& f) {
+        if (isNonConstructive(f.p)) return false;
+        if (f.a.size() > 1 && ts(f.a[1], ", ") == "freepoint(null, null)" && isFixed(ts(f.a[0]))) return true;
+        if (allFixed(f, 0)) { if (VERBOSE) cerr << "fig:   critical (all points fixed): " << fstr(f) << endl; return true; }
+        return false;
+    }
+    enum Res { NoProgress, Progress, Over };
+    Res single() {
+        Res r = NoProgress;
+        for (size_t i = 0; i < input.size();) {
+            DF f = input[i];
+            if (isNonConstructive(f.p)) { addNDG(f); input.erase(input.begin() + i); r = Progress; continue; }
+            if (f.p == CONG_ANGLES && allFixed(f, 0)) { addNDG(f); input.erase(input.begin() + i); r = Progress; continue; }
+            bool eqFun = f.p == "=" && !cmp(f.a[0]) && cmp(f.a[1]) && (ts(f.a[1], ", ") == "freepoint(null, null)" || allFixed(f.a[1]));
+            bool interFun = (f.p == INTER_L_L || f.p == INTER_C_L || f.p == INTER_C_C) && allFixed(f, 1);
+            if (eqFun || interFun) { fixed.insert(ts(f.a[0])); output.push_back(f); input.erase(input.begin() + i); return Progress; }
+            if (overconstrained(f)) {
+                bool redefined = f.a.size() > 1 && ts(f.a[1], ", ") == "freepoint(null, null)";
+                if (!CHECKS || redefined || !isCheckable(f.p)) return Over;
+                if (VERBOSE) cerr << "fig:   checked numerically: " << fstr(f) << endl;
+                checks.push_back(f); input.erase(input.begin() + i); return Progress;
+            }
+            if (applyRules(f)) { input.erase(input.begin() + i); return Progress; }
+            ++i;
+        }
+        return r;
+    }
+    static bool isLoc(const DF& f) { return f.p == ON_LINE || f.p == ON_CIRCLE; }
+    bool combine(const string& P, const DF& fa, const DF& fb, DF& res) {
+        DF f1 = fa, f2 = fb;
+        if (fa.p == ON_CIRCLE && fb.p != ON_CIRCLE) { f1 = fb; f2 = fa; }
+        auto s = [](const DF& f, int i) { return ts(f.a[i]); };
+        if (f1.p == ON_LINE) {
+            if (f2.p == ON_LINE) { res.p = string(INTER_L_L); res.a = {mk(P), f2.a[1], f2.a[2], f1.a[1], f1.a[2]}; return true; }
+            string P2 = "AUXP" + to_string(OBJ++);
+            res.p = string(INTER_C_L); res.a = {mk(P), mk(P2), f2.a[1], f2.a[2], f1.a[1], f1.a[2]};
+            if (s(f2, 2) == s(f1, 1) || s(f2, 2) == s(f1, 2)) { DF n; n.p = string(NEG_EQ); n.a = {mk(P), f2.a[2]}; addNDG(n); }
+            return true;
+        }
+        string P2 = "AUXP" + to_string(OBJ++);
+        res.p = string(INTER_C_C); res.a = {mk(P), mk(P2), f1.a[1], f1.a[2], f2.a[1], f2.a[2]};
+        if (s(f2, 2) == s(f1, 2)) { DF n; n.p = string(NEG_EQ); n.a = {mk(P), f1.a[2]}; addNDG(n); }
+        return true;
+    }
+    bool compress() {
+        for (size_t i = 0; i < input.size(); i++) {
+            DF f1 = input[i];
+            if (!isLoc(f1) || isFixed(ts(f1.a[0])) || !isFixed(ts(f1.a[1])) || !isFixed(ts(f1.a[2]))) continue;
+            string P = ts(f1.a[0]);
+            for (size_t j = 0; j < input.size(); j++) {
+                if (i == j) continue;
+                DF f2 = input[j];
+                if (!isLoc(f2) || ts(f2.a[0]) != P || !isFixed(ts(f2.a[1])) || !isFixed(ts(f2.a[2]))) continue;
+                DF res;
+                if (combine(P, f1, f2, res)) {
+                    fixed.insert(P); output.push_back(res);
+                    input.erase(input.begin() + max(i, j)); input.erase(input.begin() + min(i, j));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    bool inOther(const DF& f, const string& P) {
+        string fs = fstr(f);
+        for (auto& c : input) if (fstr(c) != fs) for (auto& t : c.a) if (ts(t) == P) return true;
+        return false;
+    }
+    bool pickPartial(bool notInOther) {
+        for (size_t i = 0; i < input.size(); i++) {
+            DF f = input[i]; string P = ts(f.a.empty() ? mk("") : f.a[0]);
+            if (isLoc(f) && isFixed(ts(f.a[1])) && isFixed(ts(f.a[2])) && !isFixed(P) && (!notInOther || !inOther(f, P))) {
+                DF o; o.p = "=";
+                auto t = make_shared<Term>(); t->name = f.p == ON_LINE ? string(FUN_RAND_ON_LINE) : string(FUN_RAND_ON_CIRCLE); t->args = {f.a[1], f.a[2]};
+                o.a = {f.a[0], t};
+                input.erase(input.begin() + i); fixed.insert(P); output.push_back(o);
+                return true;
+            }
+        }
+        return false;
+    }
+    bool d2p() {
+        for (int steps = 0; steps < 100000; steps++) {
+            if (since() > TIME_LIMIT) throw Timeout();
+            if (input.empty()) break;
+            if (compress()) continue;
+            Res r = single();
+            if (r == Over) return false;
+            if (r == Progress) continue;
+            if (pairRules()) continue;
+            if (pickPartial(true)) continue;
+            if (pickPartial(false)) continue;
+            break;
+        }
+        if (!input.empty()) { if (VERBOSE) cerr << "fig:   don't know how to handle " << fstr(input[0]) << endl; return false; }
+        for (auto& v : vars) if (!isFixed(v)) { if (VERBOSE) cerr << "fig:   underconstrained (" << v << ")" << endl; return false; }
+        return true;
+    }
+};
+
+// ---------------------------------------------------------------------------------------
+
+static void genK(int n, int idx, int left, string& cur, vector<string>& res) {
+    if (idx == n) { if (left == 0) { string s = cur; reverse(s.begin(), s.end()); res.push_back(s); } return; }
+    if (n - idx < left) return;
+    cur[idx] = '0'; genK(n, idx + 1, left, cur, res);
+    if (left > 0) { cur[idx] = '1'; genK(n, idx + 1, left - 1, cur, res); }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Coordinates (CartesianCalculations.cpp)
+
+struct Pt { double x = 0, y = 0; };
+struct Ln { double a, b, c; };
+struct Cr { double x, y, r; };
+static const double EPS = 0.001;
+static mt19937 RNG(1);
+
+// ---------------------------------------------------------------------------------------
+
+static double urand() { return (double)(RNG() & 0x7fffffff) / 2147483647.0; }
+
+// ---------------------------------------------------------------------------------------
+
+static int coin() { return (int)(RNG() & 1); }
+
+// ---------------------------------------------------------------------------------------
+
+static double dist(const Pt& A, const Pt& B) { return sqrt((A.x - B.x) * (A.x - B.x) + (A.y - B.y) * (A.y - B.y)); }
+
+// ---------------------------------------------------------------------------------------
+
+static void lineOf(const Pt& A, const Pt& B, Ln& l) {
+    if (fabs(A.x - B.x) <= EPS) {
+        if (fabs(A.y - B.y) <= EPS) throw runtime_error("Line cannot be determined!");
+        l = {1, 0, -A.x};
+    } else if (fabs(A.y - B.y) <= EPS) l = {0, 1, -A.y};
+    else { l.a = 1; l.b = (B.x - A.x) / (A.y - B.y); l.c = -(A.x + l.b * A.y); }
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void perpTo(const Pt& A, const Ln& l, Ln& p) {
+    if (fabs(l.b) > EPS) { p.a = 1; p.b = -l.a / l.b; p.c = -p.a * A.x - p.b * A.y; }
+    else { p.a = 0; p.b = 1; p.c = -A.y; }
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void med(const Pt& A, const Pt& B, Ln& m) {
+    if (fabs(2 * B.x - 2 * A.x) > EPS) { m.a = 1; m.b = (2 * B.y - 2 * A.y) / (2 * B.x - 2 * A.x); m.c = (A.x * A.x + A.y * A.y - B.x * B.x - B.y * B.y) / (2 * B.x - 2 * A.x); }
+    else if (fabs(2 * B.y - 2 * A.y) > EPS) { m.a = (2 * B.x - 2 * A.x) / (2 * B.y - 2 * A.y); m.b = 1; m.c = (A.x * A.x + A.y * A.y - B.x * B.x - B.y * B.y) / (2 * B.y - 2 * A.y); }
+    else throw runtime_error("No segment bisector!");
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void interLL(const Ln& l1, const Ln& l2, Pt& P) {
+    double d = l1.a * l2.b - l1.b * l2.a;
+    if (fabs(d) < EPS) throw runtime_error("No intersection!");
+    P.x = (-l1.c * l2.b + l2.c * l1.b) / d; P.y = (-l2.c * l1.a + l1.c * l2.a) / d;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void interLL(const Pt& A, const Pt& B, const Pt& C, const Pt& D, Pt& P) { Ln l1, l2; lineOf(A, B, l1); lineOf(C, D, l2); interLL(l1, l2, P); }
+
+// ---------------------------------------------------------------------------------------
+
+static void interLC(const Ln& l, const Cr& c, Pt& P1, Pt& P2) {
+    double lc = l.c + l.a * c.x + l.b * c.y;
+    if (fabs(l.a) > EPS) {
+        double d = l.a * l.a * c.r * c.r + l.b * l.b * c.r * c.r - l.a * l.a * lc * lc;
+        if (d < 0) throw runtime_error("No intersection!");
+        P1.y = (-l.b * lc + fabs(l.a) * sqrt(d)) / (l.a * l.a + l.b * l.b) + c.y; P1.x = -(lc + l.b * (P1.y - c.y)) / l.a + c.x;
+        P2.y = (-l.b * lc - fabs(l.a) * sqrt(d)) / (l.a * l.a + l.b * l.b) + c.y; P2.x = -(lc + l.b * (P2.y - c.y)) / l.a + c.x;
+    } else {
+        double d = l.a * l.a * c.r * c.r + l.b * l.b * c.r * c.r - l.b * l.b * lc * lc;
+        if (d < 0) throw runtime_error("No intersection!");
+        P1.x = (-l.a * lc + fabs(l.b) * sqrt(d)) / (l.a * l.a + l.b * l.b) + c.x; P1.y = -(lc + l.a * (P1.x - c.x)) / l.b + c.y;
+        P2.x = (-l.a * lc - fabs(l.b) * sqrt(d)) / (l.a * l.a + l.b * l.b) + c.x; P2.y = -(lc + l.a * (P2.x - c.x)) / l.b + c.y;
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void interCC(const Cr& c1, const Cr& c2, Pt& P1, Pt& P2) {
+    double x1 = c1.x, y1 = c1.y, r1 = c1.r, x2 = c2.x, y2 = c2.y, r2 = c2.r;
+    double d = dist({x1, y1}, {x2, y2});
+    if (r1 >= r2) { if (d < r1 - r2 || d > r1 + r2) throw runtime_error("No intersection!"); }
+    else if (d < r2 - r1 || d > r1 + r2) throw runtime_error("No intersection!");
+    if ((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2) < EPS) throw runtime_error("No intersection!");
+    d = r1 * r1 - r2 * r2 + (x2 * x2 + y2 * y2) - (x1 * x1 + y1 * y1);
+    double a, b, c, e, f;
+    if (fabs(x1 - x2) < EPS) {
+        e = d / (2 * y2 - 2 * y1); f = (2 * x1 - 2 * x2) / (2 * y2 - 2 * y1);
+        a = 1 + f * f; b = 2 * e * f - 2 * x1 - 2 * f * y1; c = e * e - 2 * e * y1 + x1 * x1 + y1 * y1 - r1 * r1;
+        double disc = max(0.0, b * b - 4 * a * c);
+        P1.x = (-b - sqrt(disc)) / (2 * a); P1.y = e + f * P1.x; P2.x = (-b + sqrt(disc)) / (2 * a); P2.y = e + f * P2.x;
+    } else {
+        e = d / (2 * x2 - 2 * x1); f = (2 * y1 - 2 * y2) / (2 * x2 - 2 * x1);
+        a = 1 + f * f; b = 2 * e * f - 2 * y1 - 2 * f * x1; c = e * e - 2 * e * x1 + x1 * x1 + y1 * y1 - r1 * r1;
+        double disc = max(0.0, b * b - 4 * a * c);
+        P1.y = (-b - sqrt(disc)) / (2 * a); P1.x = e + f * P1.y; P2.y = (-b + sqrt(disc)) / (2 * a); P2.x = e + f * P2.y;
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+
+static double angleABC(const Pt& A, const Pt& B, const Pt& C) {
+    double a = atan2(C.y - B.y, C.x - B.x) - atan2(A.y - B.y, A.x - B.x);
+    if (a > M_PI) a -= 2 * M_PI; else if (a <= -M_PI) a += 2 * M_PI;
+    return a;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static Pt rotatePt(const Pt& X, const Pt& O, double th) {
+    double rx = X.x - O.x, ry = X.y - O.y;
+    return {rx * cos(th) - ry * sin(th) + O.x, rx * sin(th) + ry * cos(th) + O.y};
+}
+
+// ---------------------------------------------------------------------------------------
+
+static void footOf(const Pt& A, const Pt& B, const Pt& C, Pt& P) { Ln l, p; lineOf(B, C, l); perpTo(A, l, p); interLL(l, p, P); }
+
+// ---------------------------------------------------------------------------------------
+
+static void centerOfArcAngle(const Pt& X, const Pt& Y, const Pt& A, const Pt& B, const Pt& C, Pt& O) {
+    Pt Z = rotatePt(Y, X, angleABC(A, B, C) - M_PI / 2);   // the toolkit used 3.14159/2; GCLC computes with phi-90
+    Ln l1, l2; lineOf(X, Z, l1); med(X, Y, l2); interLL(l1, l2, O);
+}
+
+// ---------------------------------------------------------------------------------------
+
+// a random parameter in [lo,hi] at least 0.1 away from each value in avoid, with the 5 decimals GCLC gets
+static double randomParam(double lo, double hi, initializer_list<double> avoid) {
+    for (;;) {
+        double r = lo + (hi - lo) * urand(); bool ok = true;
+        for (double a : avoid) if (fabs(r - a) < 0.1) ok = false;
+        r = round(r * 1e5) / 1e5;
+        if (ok) return r;
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+
+static double cosA(const Pt& A, const Pt& B, const Pt& C) { return ((A.x - B.x) * (C.x - B.x) + (A.y - B.y) * (C.y - B.y)) / (dist(A, B) * dist(C, B)); }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isCol(const Pt& A, const Pt& B, const Pt& C) { return fabs((B.y - A.y) * (C.x - B.x) - (C.y - B.y) * (B.x - A.x)) < EPS; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isEqual(const Pt& A, const Pt& B) { return dist(A, B) < EPS; }
+
+// ---------------------------------------------------------------------------------------
+
+static bool isBetween(const Pt& A, const Pt& B, const Pt& C) {   // strict, as between in ADGlib
+    if (!isCol(A, B, C) || isEqual(A, B) || isEqual(B, C)) return false;
+    return ((A.x <= B.x && B.x <= C.x) || (A.x >= B.x && B.x >= C.x)) && ((A.y <= B.y && B.y <= C.y) || (A.y >= B.y && B.y >= C.y));
+}
+
+// ---------------------------------------------------------------------------------------
+
+static bool oppSides(const Pt& A, const Pt& B, const Pt& X, const Pt& Y) {
+    double sx = (B.x - A.x) * (X.y - A.y) - (B.y - A.y) * (X.x - A.x), sy = (B.x - A.x) * (Y.y - A.y) - (B.y - A.y) * (Y.x - A.x);
+    return sx * sy < 0;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static double area(const Pt& A, const Pt& B, const Pt& C) { return fabs(A.x * (B.y - C.y) + B.x * (C.y - A.y) + C.x * (A.y - B.y)); }
+
+// ---------------------------------------------------------------------------------------
+
+static double angleConstant(const string& k) {
+    const size_t nd = DEG_PREFIX.size();
+    if (k.rfind(DEG_PREFIX, 0) != 0 || k.size() == nd || k.find_first_not_of("0123456789", nd) != string::npos) throw runtime_error("not an angle constant: " + k);
+    return stod(k.substr(nd));
+}
+
+// ---------------------------------------------------------------------------------------
+
+static double fullAngleDegrees(const Pt& A, const Pt& B, const Pt& C, const Pt& D) {
+    double ux = B.x - A.x, uy = B.y - A.y, vx = D.x - C.x, vy = D.y - C.y;
+    double a = fmod(atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180 / M_PI, 180.0);
+    return a < 0 ? a + 180 : a;
+}
+
+// ---------------------------------------------------------------------------------------
+
+static double ratioConstant(const string& k) {
+    const size_t nr = RATIO_PREFIX.size();
+    size_t u = k.find('_', nr);
+    if (k.rfind(RATIO_PREFIX, 0) != 0 || u == string::npos) throw runtime_error("not a ratio constant: " + k);
+    string p = k.substr(nr, u - nr), q = k.substr(u + 1);
+    if (p.empty() || q.empty() || p.find_first_not_of("0123456789") != string::npos || q.find_first_not_of("0123456789") != string::npos || stod(q) == 0)
+        throw runtime_error("not a ratio constant: " + k);
+    return stod(p) / stod(q);
+}
+
+// ---------------------------------------------------------------------------------------
+
+static string d2s(double v, int prec) { char b[64]; snprintf(b, sizeof b, "%.*f", prec, v); return b; }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The diagram (Diagram.cpp)
+
+static const map<string, double> RATIOS = {{string(FUN_RATIO2_m1), -2.0}, {string(FUN_RATIO1_m2), -0.5}, {string(FUN_RATIO1_2), 0.5}, {string(FUN_RATIO2_1), 2.0},
+                                           {string(FUN_RATIO3_2), 1.5}, {string(FUN_RATIO2_3), 2.0 / 3}, {string(FUN_RATIO2_m3), -2.0 / 3}};
+
+struct Text {   // the GCLC text; built only for the successful attempt (computed again with the same random numbers)
+    string s; bool on = true;
+    Text& operator+=(const string& x) { if (on) s += x; return *this; }
+    Text& operator=(const string& x) { s = on ? x : ""; return *this; }
+};
+// an auxiliary point that only serves as the second point of a line: the line, as a GCLC line command
+struct AuxLine { string kind, a, b, c; Pt anchor; };   // med a b; perp/parallel through a to bc; bis a b c
+struct Diagram {
+    map<string, Pt> pts; vector<Pt> freePts; Text g;
+    // auxiliary points (AUXP<n>) on a perpendicular bisector, perpendicular, parallel or angle bisector: their GCLC
+    // text is kept back, and written only if they are used other than for their line; a line through such a point
+    // and a point on its line is written with GCLC's med, perp, parallel or bis (2026-12-08)
+    map<string, string> pending; map<string, AuxLine> auxLine; int lineNo = 0;
+    void flush(const string& n) {
+        auto it = pending.find(n);
+        if (it != pending.end()) { string s = it->second; pending.erase(it); g += s; }
+    }
+    // the GCLC commands defining line <name> through points p, q; plain "line" unless one of them is an auxiliary point
+    // of a line on which the other lies
+    string lineCmd(const string& name, const string& p, const string& q, string& draw) {
+        for (int k = 0; k < 2; k++) {
+            const string& x = k ? q : p; const string& aux = k ? p : q;
+            auto it = auxLine.find(aux);
+            if (it == auxLine.end() || !pts.count(x) || !pts.count(aux)) continue;
+            const AuxLine& L = it->second;
+            Pt X = pts[x], Q = pts[aux], O = L.anchor;
+            double sc = max(1.0, hypot(Q.x - O.x, Q.y - O.y));
+            if (fabs((Q.x - O.x) * (X.y - O.y) - (Q.y - O.y) * (X.x - O.x)) > 1e-6 * sc * max(1.0, hypot(X.x - O.x, X.y - O.y))) continue;
+            flush(L.a); flush(L.b); if (!L.c.empty()) flush(L.c);   // the line needs these, not x or the auxiliary point
+            draw = "drawline " + name + "\n";
+            if (L.kind == "med") return "med " + name + " " + L.a + " " + L.b + "\n";
+            if (L.kind == "bis") return "bis " + name + " " + L.a + " " + L.b + " " + L.c + "\n";
+            string m = "__l" + to_string(lineNo++);
+            return "line " + m + " " + L.b + " " + L.c + "\n" + L.kind + " " + name + " " + L.a + " " + m + "\n";
+        }
+        flush(p); flush(q);
+        draw = "drawline " + p + " " + q + "\n";
+        return "line " + name + " " + p + " " + q + "\n";
+    }
+    void add(const string& n, const Pt& p) {
+        pts[n] = p;
+        g += "cmark_lb " + n + "\ncolor 0 0 0\n% value2: " + d2s(p.x, 2) + "," + d2s(p.y, 2) + "\n\n";
+    }
+    Pt P(const string& n) { auto it = pts.find(n); return it == pts.end() ? Pt() : it->second; }
+
+    void once(const vector<DF>& plan) {
+        pts.clear(); freePts.clear(); pending.clear(); auxLine.clear(); lineNo = 0;
+        g = "dim 100 100\ncolor 220 220 220\nnormal\n";
+        for (auto& f : plan) {
+            string s[10]; Pt A[10];
+            if (f.p == "=") {
+                const TermP& t = f.a[1]; s[0] = ts(f.a[0]);
+                for (size_t i = 0; i < t->args.size() && i < 9; i++) if (ts(t->args[i]) != "null") { s[i + 1] = ts(t->args[i]); A[i + 1] = P(s[i + 1]); }
+                for (int i = 1; i < 10; i++) if (!s[i].empty()) flush(s[i]);
+                size_t from = g.s.size();
+                g += "% ----- Point " + s[0] + " := " + ts(t, ", ") + "\n";
+                const string& fn = t->name;
+                if (fn == FREEPOINT) {
+                    // generic: away from the points placed so far, not on a line through two earlier free points
+                    for (int tries = 0; tries < 1000; tries++) {
+                        A[0].x = 25 + 2 * (int)(25 * urand()); A[0].y = 25 + 2 * (int)(25 * urand());
+                        bool generic = true;
+                        for (auto& q : pts) if (hypot(A[0].x - q.second.x, A[0].y - q.second.y) < 8) { generic = false; break; }
+                        for (size_t i = 0; generic && i < freePts.size(); i++)
+                            for (size_t j = i + 1; generic && j < freePts.size(); j++) {
+                                const Pt &U = freePts[i], &V = freePts[j];
+                                if (fabs((V.x - U.x) * (A[0].y - U.y) - (V.y - U.y) * (A[0].x - U.x)) < 1e-9) generic = false;
+                            }
+                        if (generic) break;
+                    }
+                    freePts.push_back(A[0]);
+                    g += "color 200 0 0\npoint " + s[0] + " " + d2s(A[0].x, 2) + " " + d2s(A[0].y, 2) + "\n";
+                } else if (fn == FOURTH_VERTEX_OF_PARALLELOGRAM) {
+                    A[0] = {A[3].x + A[1].x - A[2].x, A[3].y + A[1].y - A[2].y};
+                    g += "translate " + s[0] + " " + s[2] + " " + s[1] + " " + s[3] + "\ndouble\n";
+                    g += "drawsegment " + s[0] + " " + s[1] + "\ndrawsegment " + s[1] + " " + s[2] + "\ndrawsegment " + s[2] + " " + s[3] + "\ndrawsegment " + s[3] + " " + s[0] + "\nnormal\n";
+                } else if (fn == FUN_MIDPOINT) {
+                    A[0] = {(A[1].x + A[2].x) / 2, (A[1].y + A[2].y) / 2};
+                    g += "midpoint " + s[0] + " " + s[1] + " " + s[2] + "\ndrawsegment " + s[1] + " " + s[2] + "\n";
+                } else if (fn == FUN_TRANSLATE) {
+                    A[0] = {A[3].x + A[2].x - A[1].x, A[3].y + A[2].y - A[1].y};
+                    g += "translate " + s[0] + " " + s[1] + " " + s[2] + " " + s[3] + "\ndrawsegment " + s[3] + " " + s[0] + "\n";
+                } else if (fn == FUN_SYMMETRIC) {
+                    A[0] = {2 * A[2].x - A[1].x, 2 * A[2].y - A[1].y};
+                    g += "symmetrical " + s[0] + " " + s[2] + " " + s[1] + "\ndrawsegment " + s[1] + " " + s[2] + "\n";
+                } else if (fn == FUN_FOOT) {
+                    footOf(A[1], A[2], A[3], A[0]);
+                    g += "line l " + s[2] + " " + s[3] + "\nfoot " + s[0] + " " + s[1] + " l\ndrawline " + s[2] + " " + s[3] + "\ndrawsegment " + s[0] + " " + s[1] + "\n";
+                } else if (fn == FUN_RAND_ON_LINE) {
+                    double r = randomParam(-2, 1, {0, 1});
+                    A[0] = {A[1].x + r * (A[2].x - A[1].x), A[1].y + r * (A[2].y - A[1].y)};
+                    g += "color 220 220 220\ntowards " + s[0] + " " + s[1] + " " + s[2] + " " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[2] + "\n";
+                } else if (fn == FUN_RAND_ON_PARALLEL) {
+                    double r = randomParam(0, 2, {0});
+                    A[0] = {A[1].x + r * (A[3].x - A[2].x), A[1].y + r * (A[3].y - A[2].y)};
+                    g += "color 220 220 220\ntowards __P " + s[2] + " " + s[3] + " " + d2s(r, 5) + "\ntranslate " + s[0] + " " + s[2] + " __P " + s[1] + "\n";
+                    g += "drawline " + s[2] + " " + s[3] + "\ndrawline " + s[0] + " " + s[1] + "\n";
+                } else if (fn == FUN_RAND_ON_SEG_BIS) {
+                    double r = randomParam(0, 2, {0});
+                    A[0] = {(A[1].x + A[2].x) / 2 + r * (-(A[1].y - A[2].y)), (A[1].y + A[2].y) / 2 + r * (A[1].x - A[2].x)};
+                    g += "color 220 220 220\nmidpoint __P1 " + s[1] + " " + s[2] + "\nrotate __P2 __P1 90 " + s[1] + " \n";
+                    g += "towards " + s[0] + " __P1 __P2 " + d2s(2 * r, 5) + "\n";   // __P2 - __P1 is half of rot90(A-B)
+                    g += "drawline __P1 " + s[0] + "\ndrawsegment " + s[0] + " " + s[1] + "\ndrawsegment " + s[0] + " " + s[2] + "\n";
+                } else if (fn == FUN_RAND_ON_ANG_BIS) {
+                    double AB = dist(A[1], A[2]), CB = dist(A[3], A[2]), q = AB / (AB + CB);
+                    Pt E = {A[1].x + q * (A[3].x - A[1].x), A[1].y + q * (A[3].y - A[1].y)};
+                    double r = randomParam(0, 1, {0});
+                    A[0] = {A[2].x + r * (E.x - A[2].x), A[2].y + r * (E.y - A[2].y)};
+                    g += "color 220 220 220\nbis __b " + s[1] + " " + s[2] + " " + s[3] + " \nline __l " + s[1] + " " + s[3] + " \nintersec __E __b __l \n";
+                    g += "towards " + s[0] + " " + s[2] + " __E " + d2s(r, 5) + "\ndrawline " + s[2] + " " + s[0] + "\ndrawsegment " + s[1] + " " + s[2] + "\ndrawsegment " + s[3] + " " + s[2] + "\n";
+                } else if (fn == FUN_RAND_ON_SYM_RAY) {
+                    Pt X = rotatePt(A[3], A[2], angleABC(A[1], A[2], A[3]));
+                    double r = randomParam(0, 1, {0});
+                    A[0] = {A[2].x + r * (X.x - A[2].x), A[2].y + r * (X.y - A[2].y)};
+                    g += "color 220 220 220\nangle_o __phi " + s[1] + " " + s[2] + " " + s[3] + "\nrotate __P " + s[2] + " __phi " + s[3] + "\n";
+                    g += "towards " + s[0] + " " + s[2] + " __P " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_RAND_ON_PERP_FROM) {
+                    double r = randomParam(0, 2, {0});
+                    A[0] = {A[1].x + r * (-(A[3].y - A[2].y)), A[1].y + r * (A[3].x - A[2].x)};
+                    g += "color 220 220 220\nrotate __P1 " + s[2] + " 90 " + s[3] + "\ntowards __P2 " + s[2] + " __P1 " + d2s(r, 5) + "\n";
+                    g += "translate " + s[0] + " " + s[2] + " __P2 " + s[1] + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_RAND_ON_RAY_COMPL) {
+                    double r = randomParam(0, 1, {0});
+                    Pt Z = {2 * A[1].x - A[2].x, 2 * A[1].y - A[2].y};
+                    A[0] = {A[1].x + r * (Z.x - A[1].x), A[1].y + r * (Z.y - A[1].y)};
+                    g += "color 220 220 220\nsim __P " + s[1] + " " + s[2] + "\ntowards " + s[0] + " " + s[1] + " __P " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_RAND_ON_ANG_RAY) {
+                    int sign = coin() ? 1 : -1;   // the ray on either side, at random
+                    Pt X = rotatePt(A[2], A[1], sign * angleABC(A[5], A[4], A[3]));
+                    double r = randomParam(0, 1, {0});
+                    A[0] = {A[1].x + r * (X.x - A[1].x), A[1].y + r * (X.y - A[1].y)};
+                    g += "color 220 220 220\n";
+                    if (sign > 0) g += "angle_o __phi " + s[5] + " " + s[4] + " " + s[3] + "\nrotate __P " + s[1] + " __phi " + s[2] + "\n";
+                    else g += "angle_o phiray " + s[5] + " " + s[4] + " " + s[3] + "\nexpression phirayneg { -phiray }\nrotate __P " + s[1] + " phirayneg " + s[2] + "\n";
+                    g += "towards " + s[0] + " " + s[1] + " __P " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_CENTER_OF_ARC_ANG) {
+                    centerOfArcAngle(A[1], A[2], A[3], A[4], A[5], A[0]);
+                    g += "color 220 220 220\nangle_o phi " + s[3] + " " + s[4] + " " + s[5] + "\nexpression phi' { phi-90 }\nrotate __P " + s[1] + " phi' " + s[2] + "\n";
+                    g += "line __l1 " + s[1] + "  __P \nmed __l2 " + s[1] + " " + s[2] + "\nintersec " + s[0] + " __l1 __l2\n";
+                    g += "drawsegment " + s[3] + " " + s[4] + "\ndrawsegment " + s[4] + " " + s[5] + "\n";
+                } else if (fn == FUN_RAND_ON_CIRCLE) {
+                    double deg = round(360 * urand() * 1e5) / 1e5, an = deg * M_PI / 180;
+                    A[0] = {A[1].x + (A[2].x - A[1].x) * cos(an) - (A[2].y - A[1].y) * sin(an), A[1].y + (A[2].x - A[1].x) * sin(an) + (A[2].y - A[1].y) * cos(an)};
+                    g += "color 220 220 220\nrotate " + s[0] + " " + s[1] + " " + d2s(deg, 5) + " " + s[2] + "\ndrawcircle " + s[1] + " " + s[2] + "\n";
+                } else if (fn == FUN_SCALED || fn == FUN_SCALED_INV) {
+                    double k = ratioConstant(s[4]); if (fn == FUN_SCALED_INV) k = 1 / k;
+                    A[0] = {A[3].x + k * (A[2].x - A[1].x), A[3].y + k * (A[2].y - A[1].y)};
+                    g += "color 220 220 220\ntranslate __T " + s[1] + " " + s[2] + " " + s[3] + "\ntowards " + s[0] + " " + s[3] + " __T " + d2s(k, 5) + "\ndrawcircle " + s[3] + " " + s[0] + "\n";
+                } else if (fn == FUN_ROT_DIR || fn == FUN_ROT_DIR_BACK) {
+                    double deg = angleConstant(s[4]) * (fn == FUN_ROT_DIR ? 1 : -1), t2 = deg * M_PI / 180;
+                    double ux = A[2].x - A[1].x, uy = A[2].y - A[1].y;
+                    A[0] = {A[3].x + ux * cos(t2) - uy * sin(t2), A[3].y + ux * sin(t2) + uy * cos(t2)};
+                    g += "color 220 220 220\ntranslate __T " + s[1] + " " + s[2] + " " + s[3] + "\nrotate " + s[0] + " " + s[3] + " " + d2s(deg, 5) + " __T\ndrawline " + s[3] + " " + s[0] + "\n";
+                } else if (RATIOS.count(fn)) {
+                    double r = RATIOS.at(fn);
+                    A[0] = {A[1].x + r * (A[2].x - A[1].x), A[1].y + r * (A[2].y - A[1].y)};
+                    g += "towards " + s[0] + " " + s[1] + " " + s[2] + " " + d2s(r, 5) + "\ndrawsegment " + s[1] + " " + s[2] + "\n";
+                } else if (fn == FUN_RAND_INTER_C_L) {
+                    Ln l; lineOf(A[3], A[4], l); Cr c = {A[1].x, A[1].y, dist(A[1], A[2])}; Pt X; bool first = coin();
+                    if (first) interLC(l, c, A[0], X); else interLC(l, c, X, A[0]);
+                    g += "line l " + s[3] + " " + s[4] + "\ncircle c " + s[1] + " " + s[2] + "\n";
+                    g += first ? "intersec2 " + s[0] + " __P l c\n" : "intersec2 __P " + s[0] + " l c\n";
+                    g += "drawline " + s[3] + " " + s[4] + "\ndrawcircle c \n";
+                } else if (fn == FUN_RAND_INTER_C_C) {
+                    Cr c1 = {A[1].x, A[1].y, dist(A[1], A[2])}, c2 = {A[3].x, A[3].y, dist(A[3], A[4])}; Pt X; bool first = coin();
+                    if (first) interCC(c1, c2, A[0], X); else interCC(c1, c2, X, A[0]);
+                    g += "color 220 220 220\ncircle c1 " + s[1] + " " + s[2] + "\ncircle c2 " + s[3] + " " + s[4] + "\n";
+                    g += first ? "intersec2 " + s[0] + " __P c1 c2\n" : "intersec2 __P " + s[0] + " c1 c2\n";
+                    g += "drawcircle c1 \ndrawcircle c2 \n";
+                } else throw runtime_error(fn + " not supported");
+                add(s[0], A[0]);
+                if (s[0].rfind("AUXP", 0) == 0 && g.on) {   // an auxiliary point
+                    AuxLine L; bool line = true;
+                    if (fn == FUN_RAND_ON_SEG_BIS) L = {"med", s[1], s[2], "", {(A[1].x + A[2].x) / 2, (A[1].y + A[2].y) / 2}};
+                    else if (fn == FUN_RAND_ON_PERP_FROM) L = {"perp", s[1], s[2], s[3], A[1]};
+                    else if (fn == FUN_RAND_ON_PARALLEL) L = {"parallel", s[1], s[2], s[3], A[1]};
+                    else if (fn == FUN_RAND_ON_ANG_BIS) L = {"bis", s[1], s[2], s[3], A[2]};
+                    else line = false;
+                    if (line) auxLine[s[0]] = L;
+                    pending[s[0]] = g.s.substr(from); g.s.resize(from);   // written when used
+                }
+            } else {
+                for (size_t i = 0; i < f.a.size() && i < 10; i++) { s[i] = ts(f.a[i]); A[i] = P(s[i]); }
+                if (f.p == INTER_C_C) for (int i = 1; i < 10; i++) if (!s[i].empty()) flush(s[i]);
+                if (f.p == INTER_L_L) {
+                    interLL(A[1], A[2], A[3], A[4], A[0]);
+                    string d1, d2, l1 = lineCmd("_m1", s[1], s[2], d1), l2 = lineCmd("_m2", s[3], s[4], d2);
+                    g += "% ----- Point " + s[0] + " : " + fstr(f) + "\n";
+                    g += l1 + l2 + "intersec " + s[0] + " _m1 _m2 \n" + d1 + d2;
+                    add(s[0], A[0]);
+                } else if ((g += "% ----- Point " + s[0] + " : " + fstr(f) + "\n", false)) {
+                } else if (f.p == INTER_C_L) {   // two points: s[0] and the second intersection s[1]
+                    Ln l; lineOf(A[4], A[5], l); Cr c = {A[2].x, A[2].y, dist(A[2], A[3])}; bool swp = coin();
+                    if (swp) interLC(l, c, A[0], A[1]); else interLC(l, c, A[1], A[0]);
+                    string dl, lc = lineCmd("l", s[4], s[5], dl);
+                    flush(s[2]); flush(s[3]);
+                    g += "color 220 220 220\n" + lc + "circle c " + s[2] + " " + s[3] + "\n";
+                    g += swp ? "intersec2 " + s[0] + " " + s[1] + " l c\n" : "intersec2 " + s[1] + " " + s[0] + " l c\n";
+                    g += dl + "drawcircle c \n";
+                    add(s[0], A[0]); pts[s[1]] = A[1]; g += "% value2: " + d2s(A[1].x, 2) + "," + d2s(A[1].y, 2) + "\n\n";
+                } else if (f.p == INTER_C_C) {
+                    Cr c1 = {A[2].x, A[2].y, dist(A[2], A[3])}, c2 = {A[4].x, A[4].y, dist(A[4], A[5])}; bool swp = coin();
+                    if (swp) interCC(c1, c2, A[1], A[0]); else interCC(c1, c2, A[0], A[1]);
+                    g += "color 220 220 220\ncircle c1 " + s[4] + " " + s[5] + "\ncircle c2 " + s[2] + " " + s[3] + "\n";
+                    g += swp ? "intersec2 " + s[1] + " " + s[0] + " c1 c2\n" : "intersec2 " + s[0] + " " + s[1] + " c1 c2\n";
+                    g += "drawcircle c1 \ndrawcircle c2 \n";
+                    add(s[0], A[0]); pts[s[1]] = A[1]; g += "% value2: " + d2s(A[1].x, 2) + "," + d2s(A[1].y, 2) + "\n\n";
+                } else throw runtime_error(f.p + " not supported");
+            }
+        }
+    }
+
+    void verify(const map<string, DF>& ndgs) {
+        for (auto& [key, f] : ndgs) {
+            string s[10]; Pt A[10];
+            for (size_t i = 0; i < f.a.size() && i < 10; i++) { s[i] = ts(f.a[i]); A[i] = P(s[i]); }
+            const string& p = f.p;
+            if (p == TRIANGLE || isNotColl(p)) {
+                if (isCol(A[0], A[1], A[2])) throw runtime_error("~col not met");
+                if (area(A[0], A[1], A[2]) < 100) throw runtime_error("~col/area not nice");
+            } else if (isNotEq(p)) {
+                if (isEqual(A[0], A[1])) throw runtime_error("~eq not met");
+                if (dist(A[0], A[1]) < 3) throw runtime_error("~eq not nice");
+            } else if (p == BETWEEN || p == BETWEEN_STRICT) {
+                if (!isBetween(A[0], A[1], A[2])) throw runtime_error("between not met");
+            } else if (p == BETWEEN4 || p == BETWEEN_STRICT4) {
+                if (!isBetween(A[0], A[1], A[2]) || !isBetween(A[0], A[1], A[3]) || !isBetween(A[1], A[2], A[3])) throw runtime_error("between not met");
+            } else if (p == ON_OPP_SIDES) {
+                if (!oppSides(A[0], A[1], A[2], A[3])) throw runtime_error("opp-sides not met");
+            } else if (p == ON_SAME_SIDE) {
+                if (oppSides(A[0], A[1], A[2], A[3])) throw runtime_error("same side not met");
+            } else if (p == ON_SAME_POINT_SIDE) {
+                if (isBetween(A[1], A[0], A[2])) throw runtime_error("same point side not met");
+            } else if (p == FULL_ANGLE_EQ) {
+                double ux = A[1].x - A[0].x, uy = A[1].y - A[0].y, vx = A[3].x - A[2].x, vy = A[3].y - A[2].y;
+                double px = A[5].x - A[4].x, py = A[5].y - A[4].y, qx = A[7].x - A[6].x, qy = A[7].y - A[6].y;
+                double lhs = (ux * vy - uy * vx) * (px * qx + py * qy), rhs = (ux * vx + uy * vy) * (px * qy - py * qx);
+                double scale = sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy) * (px * px + py * py) * (qx * qx + qy * qy));
+                if (fabs(lhs - rhs) > 1e-6 * scale) throw runtime_error("full angle equality not met");
+            } else if (p == RATIO_VAL) {
+                double cd = dist(A[2], A[3]), k = ratioConstant(s[4]);
+                if (cd < 1e-12 || fabs(dist(A[0], A[1]) / cd - k) > 1e-6 * k) throw runtime_error("ratio value not met");
+            } else if (p == FULL_ANGLE_VAL) {
+                double d = fabs(fullAngleDegrees(A[0], A[1], A[2], A[3]) - fmod(angleConstant(s[4]), 180.0));
+                if (min(d, 180 - d) > 1e-6) throw runtime_error("full angle value not met");
+            } else if (p == SAME_BETWEENNESS) {
+                double d1 = (A[0].x - A[1].x) * (A[2].x - A[1].x) + (A[0].y - A[1].y) * (A[2].y - A[1].y);
+                double d2 = (A[3].x - A[4].x) * (A[5].x - A[4].x) + (A[3].y - A[4].y) * (A[5].y - A[4].y);
+                if (!(d1 * d2 > 0)) throw runtime_error("same_betweenness not met");
+            } else if (p == SAME_ORIENTATION) {
+                double s1 = (A[1].x - A[0].x) * (A[2].y - A[0].y) - (A[1].y - A[0].y) * (A[2].x - A[0].x);
+                double s2 = (A[4].x - A[3].x) * (A[5].y - A[3].y) - (A[4].y - A[3].y) * (A[5].x - A[3].x);
+                if (!(s1 * s2 > 0)) throw runtime_error("same_orientation not met");
+            } else if (p == SAME_ANGLE_TYPE) {
+                double d1 = (A[1].x - A[0].x) * (A[2].x - A[0].x) + (A[1].y - A[0].y) * (A[2].y - A[0].y);
+                double d2 = (A[4].x - A[3].x) * (A[5].x - A[3].x) + (A[4].y - A[3].y) * (A[5].y - A[3].y);
+                if (!(d1 * d2 > 0)) throw runtime_error("same_angle_type not met");
+            } else if (p == CONG_ANGLES) {
+                if (fabs(cosA(A[0], A[1], A[2]) - cosA(A[3], A[4], A[5])) >= EPS) throw runtime_error("congruent angles not met");
+            } else if (p == NEG_COLL4) {
+                if (isCol(A[0], A[1], A[2]) && isCol(A[0], A[1], A[3]) && isCol(A[0], A[2], A[3])) throw runtime_error("not_collinear4 not met");
+            } else if (isNotPerp(p) || p == NEG_PARALLEL) {
+                double ux = A[1].x - A[0].x, uy = A[1].y - A[0].y, vx = A[3].x - A[2].x, vy = A[3].y - A[2].y, n = dist(A[0], A[1]) * dist(A[2], A[3]);
+                if (n < 1e-12) throw runtime_error(p + " on a degenerate segment");
+                if (p == NEG_PARALLEL && fabs(ux * vy - uy * vx) / n < 1e-3) throw runtime_error("not_parallel not met (or not nice)");
+                if (isNotPerp(p) && fabs(ux * vx + uy * vy) / n < 1e-3) throw runtime_error("not_perpendicular not met (or not nice)");
+            } else throw runtime_error(p + " not supported");
+        }
+    }
+
+    // a checked premise in the coordinates (relative tolerance 1e-6)
+    bool holds(const DF& f) {
+        vector<Pt> A; for (auto& t : f.a) A.push_back(P(ts(t)));
+        auto need = [&](size_t n) { if (A.size() < n) throw runtime_error("check " + fstr(f) + ": arity"); };
+        auto eqd = [](double a, double b) { return fabs(a - b) <= 1e-6 * max(1.0, max(fabs(a), fabs(b))); };
+        auto cross = [](const Pt& a, const Pt& b, const Pt& c, const Pt& d) { double ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y, n = hypot(ux, uy) * hypot(vx, vy); return n < 1e-12 ? 0.0 : (ux * vy - uy * vx) / n; };
+        auto dot = [](const Pt& a, const Pt& b, const Pt& c, const Pt& d) { double ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y, n = hypot(ux, uy) * hypot(vx, vy); return n < 1e-12 ? 0.0 : (ux * vx + uy * vy) / n; };
+        const string& p = f.p;
+        if (p == COLLINEAR || p == ON_LINE) { need(3); return fabs(cross(A[0], A[1], A[0], A[2])) <= 1e-6 || isEqual(A[0], A[1]) || isEqual(A[0], A[2]); }
+        if (p == ON_CIRCLE) { need(3); return eqd(dist(A[1], A[0]), dist(A[1], A[2])); }
+        if (p == CONG) { need(4); return eqd(dist(A[0], A[1]), dist(A[2], A[3])); }
+        if (p == PERP) { need(4); return fabs(dot(A[0], A[1], A[2], A[3])) <= 1e-6; }
+        if (p == PARALLEL) { need(4); return fabs(cross(A[0], A[1], A[2], A[3])) <= 1e-6; }
+        if (p == MIDPOINT) { need(3); return eqd(A[0].x, (A[1].x + A[2].x) / 2) && eqd(A[0].y, (A[1].y + A[2].y) / 2); }
+        if (p == FOOT) { need(4); return fabs(cross(A[0], A[2], A[0], A[3])) <= 1e-6 && fabs(dot(A[0], A[1], A[2], A[3])) <= 1e-6; }
+        if (p == CIRCUMCENTER) { need(4); return eqd(dist(A[0], A[1]), dist(A[0], A[2])) && eqd(dist(A[0], A[1]), dist(A[0], A[3])); }
+        if (p == CONCYCLIC) { need(4);   // the circle through the first three contains the fourth (or they are collinear)
+            double ax = A[0].x - A[3].x, ay = A[0].y - A[3].y, bx = A[1].x - A[3].x, by = A[1].y - A[3].y, cx = A[2].x - A[3].x, cy = A[2].y - A[3].y;
+            double d = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+            double s = (ax * ax + ay * ay + 1) * (bx * bx + by * by + 1) * sqrt(cx * cx + cy * cy + 1); return fabs(d) <= 1e-6 * s; }
+        if (p == ISOSCELES) { need(3); return eqd(dist(A[0], A[1]), dist(A[1], A[2])); }
+        if (p == RIGHT_ANGLE) { need(3); return fabs(dot(A[1], A[0], A[1], A[2])) <= 1e-6; }
+        if (p == BETWEEN) { need(3); return isBetween(A[0], A[1], A[2]); }
+        throw runtime_error("cannot check " + fstr(f));
+    }
+    vector<int> checkHeld, checkTried;   // per checked premise of the last plan: attempts it held / was tested
+    bool instantiate(const vector<DF>& plan, const map<string, DF>& ndgs, const vector<DF>& prem, int& attempts, const vector<DF>& checks = {}) {
+        checkHeld.assign(checks.size(), 0); checkTried.assign(checks.size(), 0);
+        int built = 0;   // attempts whose construction succeeded
+        for (attempts = 1; attempts <= 2000; attempts++) {
+            if (since() > TIME_LIMIT) throw Timeout();
+            if (CHECKS && attempts == 101 && built == 0) { if (VERBOSE) cerr << "fig:   degenerate plan (no construction in 100 attempts)" << endl; return false; }
+            try {
+                mt19937 st = RNG; g.on = false;
+                once(plan); built++;
+                bool out = false;
+                for (auto& [n, p] : pts) if (p.x < 0 || p.y < 0 || p.x > 100 || p.y > 100) out = true;
+                if (out) continue;
+                verify(ndgs);
+                if (!checks.empty()) {
+                    bool all = true;
+                    for (size_t k = 0; k < checks.size(); k++) { checkTried[k]++; if (holds(checks[k])) checkHeld[k]++; else all = false; }
+                    if (!all) {   // a premise that never holds in 100 tests is a real restriction for this plan: give up the plan
+                        for (size_t k = 0; k < checks.size(); k++) if (checkTried[k] >= 100 && checkHeld[k] == 0) return false;
+                        throw runtime_error("a checked premise does not hold");
+                    }
+                }
+                verifyDrawing(prem);
+                RNG = st; g.on = true; once(plan);
+                return true;
+            } catch (const runtime_error& e) { if (VERBOSE && attempts == 1) cerr << "fig:   attempt 1: " << e.what() << endl; }
+        }
+        return false;
+    }
+
+    void verifyDrawing(const vector<DF>& prem) {
+        Text keep = g; g.on = true; g.s.clear(); drawPremises(prem); string d = g.s; g = keep;
+        istringstream in(d); string line;
+        while (getline(in, line)) {
+            istringstream w(line); string c, a, b; w >> c >> a >> b;
+            if (c == "drawline" && pts.count(a) && pts.count(b) && isEqual(pts[a], pts[b])) throw runtime_error("line " + a + b + " of a premise not determined");
+        }
+    }
+    void drawPremises(const vector<DF>& prem) {
+        g += "color 0 0 0 \n";
+        for (auto& f : prem) {
+            vector<string> A(max<size_t>(f.a.size(), 6));
+            for (size_t i = 0; i < f.a.size(); i++) A[i] = ts(f.a[i]);
+            const string& p = f.p;
+            auto seg = [&](int i, int j) { g += "drawsegment " + A[i] + " " + A[j] + "\n"; };
+            auto lin = [&](int i, int j) { g += "drawline " + A[i] + " " + A[j] + "\n"; };
+            if (p == TRIANGLE || p == ISOSCELES) { g += "linethickness -3\n"; seg(0, 1); seg(1, 2); seg(2, 0); g += "normal\n"; }
+            else if (p == QUADRILATERAL || p == PARALLELOGRAM || p == RECTANGLE || p == SQUARE) { g += "linethickness -3\n"; seg(0, 1); seg(1, 2); seg(2, 3); seg(3, 0); g += "normal\n"; }
+            else if (p == COLLINEAR) lin(0, 1);
+            else if (p == MIDPOINT) seg(1, 2);
+            else if (p == BETWEEN || p == BETWEEN_STRICT) seg(0, 2);
+            else if (p == BETWEEN4 || p == BETWEEN_STRICT4 || p == BETWEEN_4) lin(0, 3);
+            else if (p == PERP || p == CONG || p == FOOT) { seg(0, 1); seg(2, 3); }
+            else if (p == RIGHT_ANGLE) { seg(0, 1); seg(1, 2); }
+            else if (p == PERP_AT) { seg(1, 2); seg(3, 4); }
+            else if (p == PARALLEL) { lin(0, 1); lin(2, 3); }
+            else if (p == CONG_ANGLES) { seg(0, 1); seg(1, 2); seg(3, 4); seg(4, 5); }
+            else if (p == CIRCUMCENTER) g += "drawcircle " + A[0] + " " + A[1] + "\n";
+            else if (p == INCENTER) g += "line __p " + A[1] + " " + A[2] + "\nfoot __P " + A[0] + " __p \ndrawcircle " + A[0] + " __P\n";
+            else if (p == BARYCENTER) { seg(0, 1); seg(0, 2); seg(0, 3); }
+            else if (p == ORTHOCENTER) { lin(0, 1); lin(0, 2); lin(0, 3); }
+            else if (p == SYMMETRIC || p == N_POINT) seg(0, 1);
+            else if (p == ANGLE_BISECTOR_FOOT) seg(0, 2);
+            else if (p == FULL_ANGLE_EQ && f.a.size() == 8) { seg(0, 1); seg(2, 3); seg(4, 5); seg(6, 7); }
+        }
+        g += "normal\n";
+    }
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// The statement in words
+
+// ---------------------------------------------------------------------------------------
+
+static string termWords(const string& t) {
+    smatch m;
+    if (regex_match(t, m, regex(R"(full_angle\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))"))) return "\\angle[" + m[1].str() + m[2].str() + "," + m[3].str() + m[4].str() + "]";
+    if (regex_match(t, m, regex(R"(deg_(\d+))"))) return m[1].str() + "^\\circ";
+    if (regex_match(t, m, regex(R"(ratio\(\s*length\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*,\s*length\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\))")))
+        return "\\frac{" + m[1].str() + m[2].str() + "}{" + m[3].str() + m[4].str() + "}";
+    if (regex_match(t, m, regex(R"(r_(\d+)_(\d+))"))) return "\\frac{" + m[1].str() + "}{" + m[2].str() + "}";
+    return "\\mathit{" + regex_replace(t, regex("_"), "\\_") + "}";
+}
+
+// ---------------------------------------------------------------------------------------
+
+static string factWords(const DF& f) {
+    const string& p = f.p; vector<string> x; for (auto& t : f.a) x.push_back(ts(t));
+    auto m = [](const string& s) { return "$" + s + "$"; };
+    size_t n = x.size();
+    if (p == COLLINEAR && n == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are collinear";
+    if (isNotColl(p) && n == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are not collinear";
+    if (p == NEG_COLL4 && n == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " are not all collinear";
+    if (isNotEq(p) && n == 2) return m(x[0] + " \\neq " + x[1]);
+    if (p == CONG && n == 4) return m(x[0] + x[1] + " = " + x[2] + x[3]);
+    if (p == PERP && n == 4) return m(x[0] + x[1] + " \\perp " + x[2] + x[3]);
+    if (p == PARALLEL && n == 4) return m(x[0] + x[1] + " \\parallel " + x[2] + x[3]);
+    if (p == NEG_PARALLEL && n == 4) return m(x[0] + x[1] + " \\nparallel " + x[2] + x[3]);
+    if (p == NEG_PERP && n == 4) return m(x[0] + x[1]) + " is not perpendicular to " + m(x[2] + x[3]);
+    if (p == MIDPOINT && n == 3) return m(x[0]) + " is the midpoint of " + m(x[1] + x[2]);
+    if (p == FOOT && n == 4) return m(x[0]) + " is the foot of the perpendicular from " + m(x[1]) + " to " + m(x[2] + x[3]);
+    if (p == CIRCUMCENTER && n == 4) return m(x[0]) + " is the circumcenter of " + m(x[1] + x[2] + x[3]);
+    if (p == CONCYCLIC && n == 4) return m(x[0]) + " lies on the circle through " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]);
+    if (p == SAME_ORIENTATION && n == 6) return m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " have the same orientation";
+    if (p == SAME_ANGLE_TYPE && n == 6) return "the angles " + m(x[1] + x[0] + x[2]) + " and " + m(x[4] + x[3] + x[5]) + " are both acute, both right or both obtuse";
+    if (p == SAME_BETWEENNESS && n == 6) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]) + " exactly when " + m(x[4]) + " lies between " + m(x[3]) + " and " + m(x[5]);
+    if (p == BETWEEN && n == 3) return m(x[1]) + " lies strictly between " + m(x[0]) + " and " + m(x[2]);
+    if (p == BETWEEN_NON_STRICT && n == 3) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]);
+    if (p == BETWEEN_4 && n == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " lie on a line in this order";
+    if (p == CONGRUENT_TRIANGLES && n == 6) return "triangles " + m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " are congruent";
+    if (p == ISOSCELES && n == 3) return m(x[0] + x[1] + " = " + x[1] + x[2]);
+    if (p == TRIANGLE && n == 3) return m(x[0] + x[1] + x[2]) + " is a triangle";
+    if (p == PARALLELOGRAM && n == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a parallelogram";
+    if (p == RECTANGLE && n == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a rectangle";
+    if (p == SQUARE && n == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a square";
+    if (p == ON_OPP_SIDES && n == 4) return m(x[2]) + " and " + m(x[3]) + " lie on opposite sides of " + m(x[0] + x[1]);
+    if (p == ON_SAME_SIDE && n == 4) return m(x[2]) + " and " + m(x[3]) + " lie on the same side of " + m(x[0] + x[1]);
+    if (p == "=" && n == 2) return m(termWords(x[0]) + " = " + termWords(x[1]));
+    return "\\texttt{" + regex_replace(fstr(f), regex("_"), "\\_") + "}";
+}
+
+// ---------------------------------------------------------------------------------------
+
+static bool isNDGWords(const string& p) { return isNotEq(p) || isNotColl(p) || p == NEG_COLL4 || p == NEG_PARALLEL || p == NEG_PERP; }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Entry point
+
+
+// ---------------------------------------------------------------------------------------
+
+// returns "" on success, else the reason; writes the files into dir
+string make(const string& conjName, const vector<string>& vars, const vector<FormP>& premF, const FormP& goalF,
+                   const FigRules& rules, const string& dir, const string& base) {
+    START = chrono::steady_clock::now(); RNG.seed(SEED);
+    // rules
+    DEFS.clear(); CONS.clear(); SYM.clear();
+    if (rules.definitions.empty() || rules.construction.empty()) return "the rule files are not given";
+    for (auto [in, out] : {pair<const vector<Input>*, vector<CRule>*>{&rules.definitions, &DEFS}, {&rules.construction, &CONS}})
+        for (auto& x : *in) { CRule R; if (readRule(x.name, x.f, R)) out->push_back(R); else if (VERBOSE) cerr << "fig: rule " << x.name << " skipped" << endl; }
+    readSymmetries("symmetries.p");
+    PAIRS.clear();
+    for (auto& x : rules.pairs) { CRule R; if (readRule(x.name, x.f, R) && R.cons.size() == 2) PAIRS.push_back(R); }
+    // the conjecture
+    vector<DF> prem, goal;
+    for (auto& f : premF) { DF d; if (!toDF(f, d)) return "unsupported premise"; if (d.p != "$true") prem.push_back(d); }
+    { vector<FormP> gs; FormP g = goalF; if (g->kind == "or") g = g->sub[0]; conjuncts(g, gs); for (auto& f : gs) { DF d; if (toDF(f, d) && d.p != "$true") goal.push_back(d); } }
+    // the sets of free points: most free points first, a triangle given by not_collinear first of all
+    size_t n = vars.size();
+    vector<string> variations; for (size_t k = 0; k <= n; k++) { string cur(n, '0'); genK((int)n, 0, (int)k, cur, variations); }
+    for (auto& f : prem) {
+        if (!isNotColl(f.p) || f.a.size() != 3) continue;
+        string pref(n, '1');
+        for (size_t j = 0; j < n; j++) for (auto& t : f.a) if (ts(t) == vars[j]) pref[j] = '0';
+        auto it = find(variations.begin(), variations.end(), pref);
+        if (it != variations.end()) { variations.erase(it); variations.insert(variations.begin(), pref); }
+        break;
+    }
+    Plan pl; Diagram D; int tried = 0, plans = 0, attempts = 0; bool ok = false;
+    map<string, pair<int, int>> never;   // second pass: checked premises that never held (held, tested) over all plans
+    try {
+      for (int pass = 0; pass < 2 && !ok; pass++) {
+        CHECKS = pass == 1;
+        if (CHECKS) START = chrono::steady_clock::now();   // the second pass has its own time limit
+        if (CHECKS && VERBOSE) cerr << "fig: second pass: premises with all points fixed are checked numerically" << endl;
+        // the first pass instantiates each plan as it is found; the second pass first collects the plans of all sets
+        // of free points, then tries them with the fewest checked premises first (most premises used to construct)
+        vector<Plan> queue; set<string> seen;
+        for (auto& v : variations) {
+            if (CHECKS && since() > TIME_LIMIT / 2) break;   // the second pass: at most half of its time for planning
+            tried++;
+            for (int order = 0; order < (CHECKS ? 4 : 1); order++) {   // the second pass: the premises also in 3 shuffled orders
+                pl = Plan(); pl.vars = vars; pl.prem = prem; pl.input = prem; OBJ = 0;
+                if (order > 0) { mt19937 sh((unsigned)(tried * 7919 + order)); shuffle(pl.input.begin(), pl.input.end(), sh); }
+                for (size_t j = 0; j < n; j++) if (v[j] == '0') {
+                    pl.fixed.insert(vars[j]);
+                    DF o; o.p = "="; auto t = make_shared<Term>(); t->name = string(FREEPOINT); t->args = {mk("null"), mk("null")}; o.a = {mk(vars[j]), t};
+                    pl.output.push_back(o);
+                }
+                if (VERBOSE) { cerr << "fig: free points"; for (size_t j = 0; j < n; j++) if (v[j] == '0') cerr << " " << vars[j]; if (order) cerr << " (order " << order << ")"; cerr << endl; }
+                if (!pl.d2p()) continue;
+                if (CHECKS) {
+                    string key; for (auto& f : pl.output) key += fstr(f) + ";"; for (auto& c : pl.checks) key += "|" + fstr(c);
+                    if (seen.insert(key).second) { plans++; queue.push_back(pl); }
+                    continue;
+                }
+                plans++;
+                if (D.instantiate(pl.output, pl.ndgs, prem, attempts, pl.checks)) { ok = true; break; }
+                if (VERBOSE) cerr << "fig:   no diagram after 2000 attempts" << endl;
+            }
+            if (ok) break;
+        }
+        stable_sort(queue.begin(), queue.end(), [](const Plan& a, const Plan& b) { return a.checks.size() < b.checks.size(); });
+        for (auto& q : queue) {
+            pl = q;
+            if (VERBOSE) { cerr << "fig: plan with " << pl.checks.size() << " checked premises:"; for (auto& c : pl.checks) cerr << " " << fstr(c);
+                cerr << "; free points"; for (auto& f : pl.output) if (f.p == "=" && f.a[1]->name == FREEPOINT) cerr << " " << ts(f.a[0]);
+                cerr << "; plan:"; for (auto& f : pl.output) if (!(f.p == "=" && f.a[1]->name == FREEPOINT)) cerr << " " << (f.p == "=" ? ts(f.a[0]) + ":=" + ts(f.a[1], ",") : fstr(f)); cerr << endl; }
+            if (D.instantiate(pl.output, pl.ndgs, prem, attempts, pl.checks)) { ok = true; break; }
+            for (size_t k = 0; k < pl.checks.size(); k++) if (D.checkTried[k] > 0) {
+                auto& c = never[fstr(pl.checks[k])]; c.first += D.checkHeld[k]; c.second += D.checkTried[k]; }
+        }
+      }
+    } catch (const Timeout&) {
+        return string(CHECKS ? "second pass: " : "") + "time limit (" + to_string(tried) + " sets of free points, " + to_string(plans) + " plans)";
+    }
+    if (!ok) {
+        string r = plans ? "no diagram for any of " + to_string(plans) + " plans" : "no construction plan";
+        string nv; for (auto& [k, c] : never) if (c.first == 0) nv += (nv.empty() ? "" : ", ") + k;
+        if (!nv.empty()) r += "; overconstrained or inconsistent: never held numerically: " + nv;
+        return r;
+    }
+    D.drawPremises(prem);
+    // the files
+    string pre = dir + "/" + base;
+    { ofstream o(pre + "_premises.gcl"); if (!o) return "cannot write " + pre + "_premises.gcl"; o << D.g.s << "\n"; }
+    {
+        ofstream o(pre + "_construction_plan.txt");
+        for (auto& f : pl.output) o << (f.p == "=" ? ts(f.a[0]) + " := " + ts(f.a[1], ", ") : fstr(f)) << "\n";
+        o << "-- NDGs:\n"; for (auto& [k, f] : pl.ndgs) o << k << "\n";
+        if (!pl.checks.empty()) {
+            o << "-- Premises not used in the construction (all their points are fixed by the other premises); they hold in the\n"
+                 "-- coordinates, so they are numerically implied by the other premises (redundant):\n";
+            for (size_t k = 0; k < pl.checks.size(); k++)
+                o << fstr(pl.checks[k]) << "   (held in " << D.checkHeld[k] << " of " << D.checkTried[k] << " attempts)\n";
+        }
+    }
+    {
+        vector<string> mainW, nd, gw;
+        for (auto& f : prem) (isNDGWords(f.p) ? nd : mainW).push_back(factWords(f));
+        for (auto& f : goal) gw.push_back(factWords(f));
+        auto join = [](const vector<string>& v, const string& sep) { string r; for (size_t i = 0; i < v.size(); i++) r += (i ? sep : "") + v[i]; return r; };
+        ofstream o(pre + "_statement.tex");
+        o << "\\noindent\\textbf{Statement in natural language.} Assume that " << join(mainW, "; ");
+        if (!nd.empty()) o << ".\n\\emph{Non-degeneracy:} " << join(nd, ", ");
+        o << ".\nThen " << join(gw, ", ") << ".\n";
+    }
+    {   // the figure as the procedure <conjecture>_exists over the points p_<x> (labels show the original names)
+        auto helper = [](const string& s) { return s.rfind("AUXP", 0) == 0 || s.rfind("_", 0) == 0; };
+        auto rename = [&](const string& s) -> string {
+            if (helper(s) || !D.pts.count(s)) return s;
+            string r = "p_"; for (char c : s) r += (char)tolower(c); return r; };
+        ofstream o(dir + "/" + conjName + "_exists.gcl");
+        o << "procedure " << conjName << "_exists { ";
+        for (auto& v : vars) if (!helper(v) && D.pts.count(v)) o << rename(v) << " ";
+        o << "}\n{\n";
+        istringstream in(D.g.s); string line;
+        while (getline(in, line)) {
+            if (line.rfind("dim ", 0) == 0) continue;
+            if (line.rfind("%", 0) == 0) { o << line << "\n"; continue; }
+            istringstream w(line); vector<string> tok; string x; while (w >> x) tok.push_back(x);
+            if (tok.size() == 2 && tok[0].rfind("cmark_", 0) == 0 && !helper(tok[1])) {
+                o << "cmark " << rename(tok[1]) << "\nprintat_" << tok[0].substr(6) << " " << rename(tok[1]) << " {" << tok[1] << "}\n"; continue; }
+            for (size_t k = 0; k < tok.size(); k++) o << (k ? " " : "") << (k ? rename(tok[k]) : tok[k]);
+            o << "\n";
+        }
+        o << "}\n\n";
+    }
+    string fp;
+    for (auto& f : pl.output) if (f.p == "=" && f.a[1]->name == FREEPOINT) fp += " " + ts(f.a[0]);
+    fprintf(stderr, "figure: free points%s, %zu construction steps, %d sets of free points tried, attempt %d, %.2f s; files %s_*\n",
+            fp.c_str(), pl.output.size(), tried, attempts, since(), pre.c_str());
+    if (!pl.checks.empty()) { string r; for (auto& c : pl.checks) r += " " + fstr(c);
+        fprintf(stderr, "figure: overconstrained statement; redundant premises (hold numerically):%s\n", r.c_str()); }
+    return "";
+}
+
+// ---------------------------------------------------------------------------------------
+// File and shell helpers (also used by the pipeline)
+string q(const string& s) { string r = "'"; for (char c : s) { if (c == '\'') r += "'\\''"; else r += c; } return r + "'"; }
+
+// ---------------------------------------------------------------------------------------
+
+long fsize(const string& f) { ifstream i(f, ios::ate | ios::binary); return i ? (long)i.tellg() : -1; }
+
+// ---------------------------------------------------------------------------------------
+
+string readAll(const string& f) { ifstream i(f); stringstream s; s << i.rdbuf(); return s.str(); }
+
+// ---------------------------------------------------------------------------------------
+
+int sh(const string& cmd) { int r = system(cmd.c_str()); return WIFEXITED(r) ? WEXITSTATUS(r) : -1; }
+
+// ---------------------------------------------------------------------------------------
+
+string out(const string& cmd) {
+    string r; FILE* p = popen(cmd.c_str(), "r"); if (!p) return r;
+    char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, p)) > 0) r.append(b, n); pclose(p); return r;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// The proof illustration, from the internal proof (THE_PROOF) and the figure of the premises
+// (<conjecture>_exists.gcl, a GCLC procedure over the points p_<x>), with the procedures draw_<predicate> of
+// predicates.gcl. A fact is drawn if all its points are in the figure: a predicate by its procedure, an equation by
+// the segments of the point arguments of its terms (two points: their segment; three: the two sides of the angle;
+// four: the two segments). Fresh points of existential steps are not in the figure, and their facts are not drawn.
+//   <name>_proof.gcl: the construction, the premises (grey) and the goal (red);
+//   <name>_proof_animation.gcl: the proof step by step (GCLC layers and animation_frames): for each step its premises
+//   (blue), then its conclusion (red), then the conclusion as established (black).
+bool proofFigure(const string& D, const string& n) {
+    string conj, args;   // the procedure <conj>_exists { args }
+    { string ls = out("cd " + q(D) + " && ls *_exists.gcl 2>/dev/null");
+      size_t e = ls.find("_exists.gcl"); if (e == string::npos) return false;
+      conj = ls.substr(0, e); }
+    string E = readAll(D + "/" + conj + "_exists.gcl");
+    { size_t a = E.find('{'), b = E.find('}'); if (a == string::npos || b == string::npos || b < a) return false; args = E.substr(a + 1, b - a - 1); }
+    set<string> pts; { istringstream w(args); string x; while (w >> x) pts.insert(x); }
+    map<string, int> procs;   // draw_<pred> -> number of parameters (with the style S)
+    { string P = readAll(D + "/predicates.gcl"); size_t p = 0;
+      while ((p = P.find("procedure ", p)) != string::npos) {
+          p += 10; size_t a = P.find('{', p), b = P.find('}', a); if (a == string::npos || b == string::npos) break;
+          string name = P.substr(p, a - p); while (!name.empty() && isspace((unsigned char)name.back())) name.pop_back();
+          istringstream w(P.substr(a + 1, b - a - 1)); string x; int k = 0; while (w >> x) k++; procs[name] = k; p = b; } }
+    // the GCLC commands that draw a fact ("" if it cannot be drawn)
+    function<void(const PT&, set<pair<string, string>>&, bool&)> segs = [&](const PT& t, set<pair<string, string>>& S, bool& ok) {
+        if (t.atom) return;
+        vector<string> P; bool allPts = true;
+        for (auto& x : t.a) { if (x.atom && pts.count(x.s)) P.push_back(x.s); else allPts = false; segs(x, S, ok); }
+        if (!allPts) { for (auto& x : t.a) if (x.atom && !pts.count(x.s) && x.s.rfind("p_", 0) == 0) ok = false; return; }
+        auto add = [&](const string& a, const string& b) { if (a != b) S.insert(minmax(a, b)); };
+        if (P.size() == 2) add(P[0], P[1]);
+        else if (P.size() == 3) { add(P[0], P[1]); add(P[1], P[2]); }
+        else if (P.size() == 4) { add(P[0], P[1]); add(P[2], P[3]); }
+    };
+    auto draw = [&](const Fc& f, int style) -> string {
+        if (f.p == "=") {
+            set<pair<string, string>> S; bool ok = true;
+            for (auto& t : f.a) segs(t, S, ok);
+            if (!ok || S.empty()) return "";
+            string r; for (auto& [a, b] : S) r += "drawsegment " + a + " " + b + "\n"; return r;
+        }
+        auto it = procs.find("draw_" + f.p);
+        if (it == procs.end() || it->second != (int)f.a.size() + 1) return "";
+        string r = "call draw_" + f.p + " {"; set<string> seen;
+        for (auto& x : f.a) { if (!x.atom || !pts.count(x.s) || !seen.insert(x.s).second) return ""; r += " " + x.s; }   // repeated points: GCLC cannot draw a line through two equal points
+        return r + " " + to_string(style) + " }\n";
+    };
+    const Proof& P = THE_PROOF;
+    string head = "dim 100 100\ninclude predicates.gcl\ninclude " + conj + "_exists.gcl\ncall " + conj + "_exists {" + args + "}\n";
+    vector<Fc> prem; for (auto& it : P.items) if (it.premise) for (auto& f : it.concl) prem.push_back(f);
+    {   // the static figure
+        ostringstream o; o << head << "% premises\ncolor 150 150 150\n";
+        for (auto& f : prem) o << draw(f, 2);
+        o << "% goal\ncolor 200 0 0\n"; for (auto& f : P.goal) o << draw(f, 1);
+        o << "color 0 0 0\n";
+        ofstream(D + "/" + n + "_proof.gcl") << o.str();
+    }
+    {   // the animation
+        ostringstream o; o << head; int layer = 0;
+        for (auto& s : P.steps) {
+            string c = draw(s.fact, 1); if (c.empty()) continue;
+            o << "% step: " << fcStr(s.fact) << " by " << s.ax << "\nlayer " << layer++ << "\ncolor 0 0 200\n";
+            for (int k : s.from) if (k >= 0 && k < (int)P.steps.size()) o << draw(P.steps[k].fact, 0);
+            o << "color 200 0 0\n" << c << "layer " << layer++ << "\ncolor 0 0 0\n" << draw(s.fact, 2);
+        }
+        o << "color 0 0 0\n";
+        if (layer > 0) o << "animation_frames " << layer + 1 << " 1\npoint A0 0 0\npoint A1 1 0 " << layer + 1
+                         << " 0\ndistance dA A0 A1\nhide_layers_from dA\n";
+        ofstream(D + "/" + n + "_proof_animation.gcl") << o.str();
+    }
+    return true;
+}
+
+}   // namespace fig
+
+}   // namespace adglibgeoprover

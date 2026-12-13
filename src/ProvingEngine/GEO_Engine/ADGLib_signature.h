@@ -9,6 +9,8 @@ inline constexpr string_view COLLINEAR     = "collinear";
 inline constexpr string_view BETWEEN       = "between";
 inline constexpr string_view BETWEEN_STRICT= "between_strict";
 inline constexpr string_view BETWEEN4      = "between4";
+inline constexpr string_view BETWEEN_4     = "between_4";            // an older name of between4
+inline constexpr string_view BETWEEN_NON_STRICT = "between_non_strict";
 inline constexpr string_view BETWEEN_STRICT4 = "between_strict4";
 inline constexpr string_view CONG          = "cong";
 inline constexpr string_view CONG_ANGLES   = "congruent_angles";
@@ -62,6 +64,42 @@ inline constexpr string_view SAME_ANGLE_TYPE  = "same_angle_type";
 // same_betweenness(A,B,C,D,E,F): B is strictly between A and C exactly when E is strictly between D and F
 inline constexpr string_view SAME_BETWEENNESS = "same_betweenness";
 
+// further ADGlib predicates (for the condensed proofs, in words)
+inline constexpr string_view CONCYCLIC     = "concyclic";
+inline constexpr string_view HARMONIC      = "harmonic";
+inline constexpr string_view SIMILAR_TRIANGLES            = "similar_triangles";
+inline constexpr string_view SIMILAR_TRIANGLES_DIRECTLY   = "similar_triangles_directly";
+inline constexpr string_view SIMILAR_TRIANGLES_OPPOSITELY = "similar_triangles_oppositely";
+inline constexpr string_view CONGRUENT_TRIANGLES            = "congruent_triangles";
+inline constexpr string_view CONGRUENT_TRIANGLES_DIRECTLY   = "congruent_triangles_directly";
+inline constexpr string_view CONGRUENT_TRIANGLES_OPPOSITELY = "congruent_triangles_oppositely";
+inline constexpr string_view NEG_BETWEEN   = "not_between";
+inline constexpr string_view NONZERO       = "nonzero";
+// the prefix of the ADGlib names of negative predicates (not_equal, not_collinear, ...)
+inline constexpr string_view NEG_PREFIX    = "not_";
+
+// ADGlib function symbols and constants
+inline constexpr string_view DIRECTION     = "direction";
+inline constexpr string_view LENGTH        = "length";
+inline constexpr string_view FULL_ANGLE    = "full_angle";
+inline constexpr string_view FULL_ANGLE_LINES = "full_angle_lines";
+inline constexpr string_view PLUS          = "plus";
+inline constexpr string_view INVERSE       = "inverse";
+inline constexpr string_view NEGATE        = "negate";
+inline constexpr string_view RATIO         = "ratio";
+inline constexpr string_view TIMES         = "times";
+inline constexpr string_view RECIPROCAL    = "reciprocal";
+inline constexpr string_view VEC           = "vec";
+inline constexpr string_view VPLUS         = "vplus";
+inline constexpr string_view SIGNED_RATIO  = "signed_ratio";
+inline constexpr string_view SIGNED_AREA   = "signed_area";
+inline constexpr string_view ONE           = "one";
+inline constexpr string_view ZERO          = "zero";
+inline constexpr string_view DEG_90        = "deg_90";
+// the prefixes of the angle constants deg_<n> (n degrees) and the ratio constants r_<p>_<q> (p/q)
+inline constexpr string_view DEG_PREFIX    = "deg_";
+inline constexpr string_view RATIO_PREFIX  = "r_";
+
 inline constexpr string_view ON_LINE       = "on_line";
 inline constexpr string_view ON_CIRCLE     = "on_circle";
 
@@ -102,5 +140,39 @@ inline constexpr string_view FUN_RATIO2_1          = "fun_ratio2_1";
 inline constexpr string_view FUN_RATIO3_2          = "fun_ratio3_2";
 inline constexpr string_view FUN_RATIO2_3          = "fun_ratio2_3";
 inline constexpr string_view FUN_RATIO2_m3         = "fun_ratio2_m3";
+
+// the ADGlib signature: the predicate and function symbols of ADGlib.ax and ADGlib_definitions.ax
+inline constexpr string_view ADGLIB_SYMBOLS[] = {
+  "between", "between_4", "circumcenter", "collinear", "concyclic", "cong", "congruent_triangles",
+  "congruent_triangles_directly", "congruent_triangles_oppositely", "direction", "foot", "full_angle",
+  "full_angle_lines", "harmonic", "inverse", "isosceles", "length", "midpoint", "negate", "nonzero", "not_between",
+  "not_collinear", "not_collinear4", "not_equal", "not_opposite_sides", "not_parallel", "not_perpendicular",
+  "opposite_sides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
+  "rectangle", "right_angle", "same_betweenness", "same_orientation", "same_side", "signed_area", "signed_ratio",
+  "similar_triangles", "similar_triangles_directly", "similar_triangles_oppositely", "square", "times", "triangle",
+  "vec", "vplus"
+};
+
+// the ADGlib constants: one, zero, vzero, deg_<n> (n degrees), r_<p>_<q> (ratio p/q), l_<p>_<q> (length p/q)
+inline bool IsADGlibConstant(string_view s) {
+  if (s == "one" || s == "zero" || s == "vzero") return true;
+  auto digits = [](string_view d) {
+    if (d.empty()) return false;
+    for (char c : d) if (c < '0' || c > '9') return false;
+    return true;
+  };
+  if (s.substr(0, 4) == "deg_") return digits(s.substr(4));
+  if (s.substr(0, 2) == "r_" || s.substr(0, 2) == "l_") {
+    size_t u = s.find('_', 2);
+    return u != string_view::npos && digits(s.substr(2, u - 2)) && digits(s.substr(u + 1));
+  }
+  return false;
+}
+
+// a symbol of ADGlib: a predicate or function symbol of its signature, or one of its constants
+inline bool IsADGlibSymbol(string_view s) {
+  for (string_view a : ADGLIB_SYMBOLS) if (a == s) return true;
+  return IsADGlibConstant(s);
+}
 
 #endif

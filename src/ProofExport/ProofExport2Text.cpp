@@ -1,6 +1,7 @@
 #include "ProofExport2Text.h"
 #include "CLProof/CLProof.h"
 #include "CLTheory/Formula.h"
+#include <cctype>
 #include <string>
 
 // ---------------------------------------------------------------------------------
@@ -26,7 +27,26 @@ void ProofExport2Text::modifyWitnessName(string w) {
 string ProofExport2Text::beautify(string w) {
   if (mWitnesses.find(w) != mWitnesses.end())
     return (mWitnesses.find(w)->second);
-  return w;
+  if (mPointConstants.empty())
+    return w;
+  // the points' constants, also inside terms: each identifier that is a point's constant -> the variable (p_a -> A)
+  string r, id;
+  auto flush = [&]() {
+    auto it = mPointConstants.find(id);
+    if (it != mPointConstants.end()) {
+      string s = it->second.substr(2);
+      for (char &c : s) c = (char)toupper((unsigned char)c);
+      r += s;
+    } else
+      r += id;
+    id.clear();
+  };
+  for (char c : w) {
+    if (isalnum((unsigned char)c) || c == '_') id += c;
+    else { flush(); r += c; }
+  }
+  flush();
+  return r;
 }
 
 // ---------------------------------------------------------------------------------
@@ -110,7 +130,7 @@ void ProofExport2Text::OutputPrologue(ofstream& outfile,
       cout << " an";
     cout << " arbitrary ";
     for (unsigned i = 0; i < p.GetTheorem().GetNumOfUnivVars(); i++) {
-      cout << inst.find(p.GetTheorem().GetUnivVar(i))->second;
+      cout << beautify(inst.find(p.GetTheorem().GetUnivVar(i))->second);
       if (i + 1 != p.GetTheorem().GetNumOfUnivVars())
         cout << ", ";
     }
@@ -155,6 +175,12 @@ void ProofExport2Text::OutputPrologue(ofstream& outfile,
       cout << endl;
     }
     cout << endl;
+  }
+  if (!mCondensed.empty()) {   // the condensed proof first (ADGlib conjectures)
+    cout << "----------------------------------------------" << endl;
+    cout << mCondensed;
+    cout << "----------------------------------------------" << endl;
+    cout << "Complete proof:" << endl;
   }
 }
 

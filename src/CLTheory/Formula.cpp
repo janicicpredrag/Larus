@@ -1135,94 +1135,68 @@ bool CLFormula::hasFunctionSymbols() const
 
 // ---------------------------------------------------------------------------------------
 
+// splits s at the commas at bracket depth 0 (outside quotes)
+static vector<string> SplitTopLevel(const string &s) {
+  vector<string> parts(1);
+  int depth = 0;
+  bool quoted = false;
+  for (char c : s) {
+    if (c == '\'') quoted = !quoted;
+    else if (!quoted && (c == '(' || c == '[')) depth++;
+    else if (!quoted && (c == ')' || c == ']')) depth--;
+    if (c == ',' && depth == 0 && !quoted)
+      parts.push_back("");
+    else
+      parts.back() += c;
+  }
+  return parts;
+}
+
+// ---------------------------------------------------------------------------------------
+
+// reads fof(name, role, formula[, annotations]) or a hint fof(name, hint, fact, step, justification);
+// the roles hypothesis, lemma, theorem and definition are read as axiom
 bool CLFormula::ReadTPTPStatement(const string &s, string &name,
                        string &ordinal, Fact &justification, fofType &type) {
-  size_t pos1, pos2;
   string ss = SkipChar(s, ' ');
 
   Clear();
   justification.Clear();
 
-  if (ss.substr(0, 4) != "fof(") {
-// #ifdef DEBUG_PARSER
+  if (ss.substr(0, 4) != "fof(" || ss.back() != ')') {
     cout << "Input " << s << ": only fof formulas are supported." << endl;
-// #endif
     return false;
   }
-  pos1 = ss.find(',');
-  if (pos1 == string::npos) {
-#ifdef DEBUG_PARSER
+  vector<string> arg = SplitTopLevel(ss.substr(4, ss.size() - 5));
+  if (arg.size() < 3) {
     cout << "Input error " << s << ": fof() should have three arguments (while hints should have five)." << endl;
-#endif
     return false;
   }
-  name = ss.substr(4, pos1 - 4);
-  pos2 = ss.find(',', pos1 + 1);
-  if (pos2 == string::npos) {
-#ifdef DEBUG_PARSER
-    cout << "Input error " << s << ": fof() should have three arguments (while hints should have five)." << endl;
-#endif
+  name = arg[0];
+  string role = arg[1];
+  fofType found;
+  if (role == "axiom" || role == "hypothesis" || role == "lemma" || role == "theorem" || role == "definition")
+    found = eAxiom;
+  else if (role == "conjecture")
+    found = eConjecture;
+  else if (role == "hint")
+    found = eHint;
+  else {
+    cout << "Input error " << s << ": unknown entry type, found: " << role << endl;
     return false;
   }
-  string s1 = ss.substr(pos1 + 1, pos2 - pos1 - 1);
-  if (type == eAxiom && s1 != string("axiom")) {
-#ifdef DEBUG_PARSER
-    cout << "Input error " << s << ": 'axiom' expected, found : " << s1 << endl;
-#endif
+  if (type != eAny && type != found) {
+    cout << "Input error " << s << ": unexpected entry type: " << role << endl;
     return false;
   }
-  if (type == eConjecture && s1 != string("conjecture")) {
-#ifdef DEBUG_PARSER
-    cout << "Input error " << s << ": conjecture expected, found : " << s1 << endl;
-#endif
-    return false;
-  }
-  if (type == eHint && s1 != string("hint")) {
-#ifdef DEBUG_PARSER
-    cout << "Input error " << s << ": 'hint' expected, found : " << s1 << endl;
-#endif
-    return false;
-  }
-  if (s1 == string("axiom"))
-    type = eAxiom;
-  else if (s1 == string("conjecture"))
-    type = eConjecture;
-  else if (s1 == string("hint"))
-    type = eHint;
-   else {
-#ifdef DEBUG_PARSER
-    cout << "Input error " << s << ": unknown entry type, found: " << s1 << endl;
-#endif
-    return false;
-  }
+  type = found;
 
-  ss = ss.substr(pos2 + 1, ss.size() - pos2 - 2);
   if (type == eHint) {
-    string arg[3];
-    int BracketsOpen = 0;
-    int ord = 0;
-    for (size_t i = 0; i < ss.size(); i++) {
-      if (ss[i] == '(')
-        BracketsOpen++;
-      if (ss[i] == ')')
-        BracketsOpen--;
-      if ((ss[i] == ',' && BracketsOpen == 0) ||
-          (ss[i] == ')' && BracketsOpen == 1 && i==ss.size()-1)) {
-        ord++;
-        if (ord > 2) {
-          cout << "Input error " << s << " : hint should have five arguments." << endl;
-          return false;
-        }
-      }
-      else
-        arg[ord] += ss[i];
-    }
-    if (ord != 2) {
+    if (arg.size() != 5) {
       cout << "Input error " << s << ": hint should have five arguments." << endl;
       return false;
     }
-
-    TEXTSTREAM = arg[0].c_str();
+    TEXTSTREAM = arg[2].c_str();
     TEXTINDEX = 0;
     ReadNextToken();
     Fact hfact;
@@ -1234,9 +1208,9 @@ bool CLFormula::ReadTPTPStatement(const string &s, string &name,
     cf.Add(hfact);
     mB.Add(cf);
 
-    ordinal = arg[1];
+    ordinal = arg[3];
 
-    TEXTSTREAM = arg[2].c_str();
+    TEXTSTREAM = arg[4].c_str();
     TEXTINDEX = 0;
     ReadNextToken();
     if (!justification.Read()) {
@@ -1244,20 +1218,17 @@ bool CLFormula::ReadTPTPStatement(const string &s, string &name,
       return false;
     }
     return true;
-  } else {
-  
-    ordinal = "";
-    TEXTSTREAM = ss.c_str();
-    TEXTINDEX = 0;
-    ReadNextToken();
-    if (Read()) {
-      return true;
-    } else {
-      cout << "Input error: axiom: " << name << " : " << *this;
-      cout << " gives ill-formed CL formula! " << endl << endl;
-      return false;
-    }
   }
+
+  ordinal = "";   // the annotations (arguments after the formula) are ignored
+  TEXTSTREAM = arg[2].c_str();
+  TEXTINDEX = 0;
+  ReadNextToken();
+  if (Read())
+    return true;
+  cout << "Input error: " << role << ": " << name << " : " << *this;
+  cout << " gives ill-formed CL formula! " << endl << endl;
+  return false;
 }
 
 // ---------------------------------------------------------------------------------------

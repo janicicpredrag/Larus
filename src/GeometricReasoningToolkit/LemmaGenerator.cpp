@@ -1,7 +1,7 @@
 #include <iostream>
 #include <string>
 #include "LemmaGenerator.h"
-#include "ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
 
 using namespace std;
 

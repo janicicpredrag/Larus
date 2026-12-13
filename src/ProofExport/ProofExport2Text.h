@@ -6,6 +6,9 @@
 class ProofExport2Text : public ProofExport {
 public:
   ProofExport2Text(string &filename) { mFileName = filename; }
+  void SetCondensed(const string &text) { mCondensed = text; }   // the condensed proof, put before the complete one
+  // for ADGlib conjectures: the points' constants shown as the conjecture's variables (p -> P), as in the LaTeX export
+  void SetGeometric(const map<string, string> &pointConstants) { mPointConstants = pointConstants; }
 
 private:
   void OutputFact(ofstream &outfile, const Fact &f);
@@ -31,6 +34,8 @@ private:
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
   string mFileName;
+  string mCondensed;
+  map<string, string> mPointConstants;   // constant -> p_<variable>
 };
 
 #endif // PROOFEXPORT2TEXT_H
