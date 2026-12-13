@@ -369,7 +369,8 @@ void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CL
   if (th.GetPremises().GetSize() > 0) {
     outfile << "intros";
     for (size_t i = 0; i < th.GetPremises().GetSize(); i++) {
-      string h = "h" + to_string(i);
+      string h = "h" + to_string(i);   // not a name already taken (e.g. a point h1 of an ADGlib conjecture)
+      for (int k = 0; mSymbolsTaken.count(h); k++) h = "hp" + to_string(i) + (k ? "_" + to_string(k) : "");
       mSymbolsTaken.insert(h);
       outfile << " " << h;
       string f = FactStr(th.GetPremises().GetElement(i), &g.sub);
