@@ -722,6 +722,16 @@ struct Diagram {
         auto it = pending.find(n);
         if (it != pending.end()) { string s = it->second; pending.erase(it); g += s; }
     }
+    // an auxiliary point kept back that a GCLC line replaces: only its step of the plan, as a comment, so that the
+    // comments give the whole plan in terms of points (its text stays pending: written if it is used later)
+    set<string> commented;
+    void notDrawn(const string& n, const string& why) {
+        auto it = pending.find(n);
+        if (it == pending.end() || commented.count(n)) return;
+        commented.insert(n);
+        string first = it->second.substr(0, it->second.find('\n'));
+        g += first + "   (not drawn here" + why + ")\n";
+    }
     // the GCLC commands defining line <name> through points p, q; plain "line" unless one of them is an auxiliary point
     // of a line on which the other lies
     string lineCmd(const string& name, const string& p, const string& q, string& draw) {
@@ -734,6 +744,8 @@ struct Diagram {
             double sc = max(1.0, hypot(Q.x - O.x, Q.y - O.y));
             if (fabs((Q.x - O.x) * (X.y - O.y) - (Q.y - O.y) * (X.x - O.x)) > 1e-6 * sc * max(1.0, hypot(X.x - O.x, X.y - O.y))) continue;
             flush(L.a); flush(L.b); if (!L.c.empty()) flush(L.c);   // the line needs these, not x or the auxiliary point
+            notDrawn(x, "");
+            notDrawn(aux, "; the line through " + p + " and " + q + " is " + name);
             draw = "drawline " + name + "\n";
             if (L.kind == "med") return "med " + name + " " + L.a + " " + L.b + "\n";
             if (L.kind == "bis") return "bis " + name + " " + L.a + " " + L.b + " " + L.c + "\n";
@@ -751,7 +763,7 @@ struct Diagram {
     Pt P(const string& n) { auto it = pts.find(n); return it == pts.end() ? Pt() : it->second; }
 
     void once(const vector<DF>& plan) {
-        pts.clear(); freePts.clear(); pending.clear(); auxLine.clear(); lineNo = 0;
+        pts.clear(); freePts.clear(); pending.clear(); auxLine.clear(); commented.clear(); lineNo = 0;
         g = "dim 100 100\ncolor 220 220 220\nnormal\n";
         for (auto& f : plan) {
             string s[10]; Pt A[10];
@@ -824,8 +836,19 @@ struct Diagram {
                 } else if (fn == FUN_RAND_ON_PERP_FROM) {
                     double r = randomParam(0, 2, {0});
                     A[0] = {A[1].x + r * (-(A[3].y - A[2].y)), A[1].y + r * (A[3].x - A[2].x)};
-                    g += "color 220 220 220\nrotate __P1 " + s[2] + " 90 " + s[3] + "\ntowards __P2 " + s[2] + " __P1 " + d2s(r, 5) + "\n";
-                    g += "translate " + s[0] + " " + s[2] + " __P2 " + s[1] + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                    // the same point, through the foot F of the perpendicular from s[1] to s[2]s[3] (a GCLC prover
+                    // reads off foot and collinear, not a rotation); when s[1] is on s[2]s[3], F = s[1]: rotation
+                    Pt F;
+                    footOf(A[1], A[2], A[3], F);
+                    double CF = dist(A[1], F), AB = dist(A[2], A[3]);
+                    if (CF > 1e-6 * (AB > 0 ? AB : 1)) {
+                        double k = ((A[0].x - A[1].x) * (F.x - A[1].x) + (A[0].y - A[1].y) * (F.y - A[1].y)) / (CF * CF);
+                        g += "color 220 220 220\nline __l " + s[2] + " " + s[3] + "\nfoot __F " + s[1] + " __l\n";
+                        g += "towards " + s[0] + " " + s[1] + " __F " + d2s(k, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                    } else {
+                        g += "color 220 220 220\nrotate __P1 " + s[2] + " 90 " + s[3] + "\ntowards __P2 " + s[2] + " __P1 " + d2s(r, 5) + "\n";
+                        g += "translate " + s[0] + " " + s[2] + " __P2 " + s[1] + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                    }
                 } else if (fn == FUN_RAND_ON_RAY_COMPL) {
                     double r = randomParam(0, 1, {0});
                     Pt Z = {2 * A[1].x - A[2].x, 2 * A[1].y - A[2].y};
@@ -1213,18 +1236,48 @@ string make(const string& conjName, const vector<string>& vars, const vector<For
         return r;
     }
     D.drawPremises(prem);
+    // the auxiliary points AUXP<n> get the names P1, P2, ... in the order in which they appear in the figure (names
+    // in use skipped); the counter n also counts the auxiliary points of the rules tried and given up
+    map<string, string> auxName;
+    set<string> auxNew;
+    {
+        set<string> used(vars.begin(), vars.end());
+        regex id("[A-Za-z_][A-Za-z0-9_]*"), aux("\\bAUXP[0-9]+\\b");
+        for (sregex_iterator i(D.g.s.begin(), D.g.s.end(), id), e; i != e; ++i) used.insert(i->str());
+        int k = 1;
+        for (sregex_iterator i(D.g.s.begin(), D.g.s.end(), aux), e; i != e; ++i) {
+            if (auxName.count(i->str())) continue;
+            string p;
+            do p = "P" + to_string(k++); while (used.count(p));
+            auxName[i->str()] = p;
+            auxNew.insert(p);
+        }
+    }
+    auto renameAux = [&](const string& s) {
+        string r;
+        size_t last = 0;
+        regex aux("\\bAUXP[0-9]+\\b");
+        for (sregex_iterator i(s.begin(), s.end(), aux), e; i != e; ++i) {
+            r += s.substr(last, i->position() - last);
+            auto it = auxName.find(i->str());
+            r += it == auxName.end() ? i->str() : it->second;
+            last = i->position() + i->length();
+        }
+        return r + s.substr(last);
+    };
+    D.g.s = renameAux(D.g.s);
     // the files
     string pre = dir + "/" + base;
     { ofstream o(pre + "_premises.gcl"); if (!o) return "cannot write " + pre + "_premises.gcl"; o << D.g.s << "\n"; }
     {
         ofstream o(pre + "_construction_plan.txt");
-        for (auto& f : pl.output) o << (f.p == "=" ? ts(f.a[0]) + " := " + ts(f.a[1], ", ") : fstr(f)) << "\n";
-        o << "-- NDGs:\n"; for (auto& [k, f] : pl.ndgs) o << k << "\n";
+        for (auto& f : pl.output) o << renameAux(f.p == "=" ? ts(f.a[0]) + " := " + ts(f.a[1], ", ") : fstr(f)) << "\n";
+        o << "-- NDGs:\n"; for (auto& [k, f] : pl.ndgs) o << renameAux(k) << "\n";
         if (!pl.checks.empty()) {
             o << "-- Premises not used in the construction (all their points are fixed by the other premises); they hold in the\n"
                  "-- coordinates, so they are numerically implied by the other premises (redundant):\n";
             for (size_t k = 0; k < pl.checks.size(); k++)
-                o << fstr(pl.checks[k]) << "   (held in " << D.checkHeld[k] << " of " << D.checkTried[k] << " attempts)\n";
+                o << renameAux(fstr(pl.checks[k])) << "   (held in " << D.checkHeld[k] << " of " << D.checkTried[k] << " attempts)\n";
         }
     }
     {
@@ -1238,7 +1291,7 @@ string make(const string& conjName, const vector<string>& vars, const vector<For
         o << ".\nThen " << join(gw, ", ") << ".\n";
     }
     {   // the figure as the procedure <conjecture>_exists over the points p_<x> (labels show the original names)
-        auto helper = [](const string& s) { return s.rfind("AUXP", 0) == 0 || s.rfind("_", 0) == 0; };
+        auto helper = [&](const string& s) { return auxNew.count(s) || s.rfind("_", 0) == 0; };
         auto rename = [&](const string& s) -> string {
             if (helper(s) || !D.pts.count(s)) return s;
             string r = "p_"; for (char c : s) r += (char)tolower(c); return r; };

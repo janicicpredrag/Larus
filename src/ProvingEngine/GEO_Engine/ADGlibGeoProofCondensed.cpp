@@ -31,11 +31,19 @@ bool FAITHFUL = false;     // the points in their order (no AB = BA), full_angle
 
 // ---------------------------------------------------------------------------------------
 
-string pt(const PT& a) {   // the constants p_x and the variables A, B, X1, ... are points ("" if not a point)
+// a point name as shown: the digits at its end as a subscript (G2 as G_{2}, P137 as P_{137}), so that names written
+// one after the other (P_{2}G_{2}, a segment) are not ambiguous
+static string shown(const string& s) {
+    size_t k = s.size();
+    while (k > 0 && isdigit((unsigned char)s[k - 1])) k--;
+    return k == 0 || k == s.size() ? s : s.substr(0, k) + "_{" + s.substr(k) + "}";
+}
+
+string pt(const PT& a) {   // the constants p_x and the variables A, B, X1, ... are points ("" if not a point), as shown
     if (!a.atom) return "";
     const string& s = a.s;
-    if (s.size() > 2 && s.compare(0, 2, "p_") == 0 && all_of(s.begin() + 2, s.end(), isW)) { string u = s.substr(2); for (auto& c : u) c = (char)toupper((unsigned char)c); return u; }
-    if (!s.empty() && isupper((unsigned char)s[0]) && all_of(s.begin(), s.end(), [](char c) { return isupper((unsigned char)c) || isdigit((unsigned char)c); })) return s;
+    if (s.size() > 2 && s.compare(0, 2, "p_") == 0 && all_of(s.begin() + 2, s.end(), isW)) { string u = s.substr(2); for (auto& c : u) c = (char)toupper((unsigned char)c); return shown(u); }
+    if (!s.empty() && isupper((unsigned char)s[0]) && all_of(s.begin(), s.end(), [](char c) { return isupper((unsigned char)c) || isdigit((unsigned char)c); })) return shown(s);
     return "";
 }
 
@@ -207,7 +215,7 @@ string condensedPremisesAndLemmas(const Proof& P, const CProof& C) {
 string condensedSteps(const CProof& C) {
     ORDER = C.order;
     ostringstream o;
-    o << "\\noindent{\\em Proof} (condensed from the complete proof of " << C.fullSteps << " steps checked by Rocq; non-degeneracy facts, "
+    o << "\\noindent{\\em Proof} (condensed from the complete proof of " << C.fullSteps << " steps; non-degeneracy facts, "
       << "symmetries and reformulations are omitted, equality reasoning is merged):\n\\vspace{5pt}\n\n";
     for (auto& s : C.steps) {
         string ws = words(s.fact), body = ws;
@@ -278,10 +286,10 @@ string condense(const Proof& P, CProof& C) {
     const vector<PStep>& steps = P.steps;
     if (steps.empty()) return "no steps";
     C = CProof(); C.fullSteps = steps.size();
-    // the points in the order of the premises (the first letter of each constant p_x, as the Python script)
+    // the points in the order of the premises (each constant p_x as shown, also when its name has more than one letter)
     for (auto& it : P.items) if (it.premise) {
         function<void(const PT&)> go = [&](const PT& t) { if (t.atom && t.s.size() > 2 && t.s.compare(0, 2, "p_") == 0) {
-            string c(1, (char)toupper((unsigned char)t.s[2])); if (!C.order.count(c)) { int n = (int)C.order.size(); C.order[c] = n; } } for (auto& x : t.a) go(x); };
+            string c = latex::pt(t); if (!c.empty() && !C.order.count(c)) { int n = (int)C.order.size(); C.order[c] = n; } } for (auto& x : t.a) go(x); };
         for (auto& f : it.concl) for (auto& t : f.a) go(t);
     }
     latex::ORDER = C.order;

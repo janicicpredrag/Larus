@@ -169,14 +169,21 @@ string CondenseCLProof(Theory &T, const CLProof &proof, string &latex, string &t
 
 // ---------------------------------------------------------------------------------------
 
-// in the TikZ figure, the labels of the auxiliary points $AUXP<n>$ become $P_{a<n>}$
+// in the TikZ figure, a label $<letters><digits>$ (such as the auxiliary points P1, P2, ...) becomes
+// $<letters>_{<digits>}$, as the points are shown in the proofs
 static void RelabelAux(const string &f) {
   string s = adglibgeoprover::fig::readAll(f), r;
   for (size_t i = 0; i < s.size();) {
-    if (s.compare(i, 5, "$AUXP") == 0) {
-      size_t j = i + 5;
-      while (j < s.size() && isdigit((unsigned char)s[j])) j++;
-      if (j > i + 5 && j < s.size() && s[j] == '$') { r += "$P_{a" + s.substr(i + 5, j - i - 5) + "}$"; i = j + 1; continue; }
+    if (s[i] == '$') {
+      size_t j = i + 1;
+      while (j < s.size() && isalpha((unsigned char)s[j])) j++;
+      size_t k = j;
+      while (k < s.size() && isdigit((unsigned char)s[k])) k++;
+      if (j > i + 1 && k > j && k < s.size() && s[k] == '$') {
+        r += s.substr(i, j - i) + "_{" + s.substr(j, k - j) + "}$";
+        i = k + 1;
+        continue;
+      }
     }
     r += s[i++];
   }
