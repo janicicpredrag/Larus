@@ -10,6 +10,7 @@ public:
 
 private:
     void OutputFact(ofstream& outfile, const Fact& f);
+    void OutputFacts(ofstream &outfile, const ConjunctionFormula &c, const string &q, const string &sep);
     void OutputImplication(ofstream& outfile);
     void OutputAnd(ofstream& outfile);
     void OutputOr(ofstream& outfile);
@@ -30,6 +31,7 @@ private:
     string mSimpleaxioms;
     bool mbHasImplication;
     bool mbNeedGen;
+    bool mbNoCL2transformation;   // no CL -> CL2 transformation (stl, geo): the proof is in mAssumptions and from
     DNFFormula mInstantiatedGoal;
 };
 
