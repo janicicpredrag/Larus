@@ -27,10 +27,16 @@ string pt(const PT& a);          // the constants p_x and the variables A, B, X1
 string term(const PT& t);
 string words(const Fc& f);       // a fact in words, as in the statement
 vector<string> chainText(const vector<PT>& chain);   // a chain of equal terms as shown
-// the parts a caller may put before its complete proof; writeCondensed writes them as a document
-string condensedPremisesAndLemmas(const Proof& P, const CProof& C);
+// the parts of the condensed proof: the premises (H1), ... and the theorem; the lemmas used; the proof steps
+string condensedPremisesAndGoal(const Proof& P, const CProof& C);   // after a theorem environment of the caller
+string condensedStatement(const Proof& P, const CProof& C);         // in a theorem environment
+string condensedLemmas(const Proof& P, const CProof& C);
 string condensedSteps(const CProof& C);
+// the condensed proof as a document: the statement, the lemmas, the proof
 string writeCondensed(const Proof& P, const CProof& C, const string& file);
+// one document: the statement, the figure (if the file figure exists, relative to the document), the lemmas,
+// the condensed proof, and the complete proof given by the caller (LaTeX)
+string writeDocument(const Proof& P, const CProof& C, const string& figure, const string& complete, const string& file);
 
 }   // namespace latex
 

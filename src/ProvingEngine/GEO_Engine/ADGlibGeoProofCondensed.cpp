@@ -196,18 +196,48 @@ static string lemmaWords(const PItem& it) {   // a lemma in words, its non-degen
 
 // ---------------------------------------------------------------------------------------
 
-// the parts of the condensed proof: the premises (H1), ... and the lemmas used; the proof steps up to the box.
-// writeCondensed writes them as a document; a caller may also put them before its complete proof.
-string condensedPremisesAndLemmas(const Proof& P, const CProof& C) {
+// the parts of the condensed proof: the premises (H1), ... and the theorem; the lemmas used; the proof steps up to
+// the box. writeCondensed and writeDocument put them in a document; a caller may also put them before its complete proof.
+static string premisesList(const CProof& C) {   // (H1) ...; (H2) ...
     ORDER = C.order;
-    ostringstream o;
-    o << "{\\bfseries Premises:} ";
-    for (size_t j = 0; j < C.premises.size(); j++) o << (j ? "; " : "") << "(H" << j + 1 << ") " << words(C.premises[j]);
-    o << ".\n\n\\vspace{5pt}\n";
+    string s;
+    for (size_t j = 0; j < C.premises.size(); j++) s += (j ? "; (H" : "(H") + to_string(j + 1) + ") " + words(C.premises[j]);
+    return s;
+}
+
+static string premisesText(const CProof& C) { return "{\\bfseries Premises:} " + premisesList(C) + ".\n\n\\vspace{5pt}\n"; }
+
+// the theorem: in one sentence, then its premises, its non-degeneracy conditions and its goal (in a theorem
+// environment, or after one). Only the non-degeneracy conditions the proof uses: with them, the theorem is proved.
+string condensedPremisesAndGoal(const Proof& P, const CProof& C) {
+    if (C.goal.empty()) return premisesText(C);
+    ORDER = C.order;
+    vector<string> pw, nd, g;
+    for (auto& f : C.premises) pw.push_back(words(f));
+    set<string> used;   // the premises the proof uses (also through a contrapositive)
+    for (auto& st : P.steps) { used.insert(st.ax); if (!st.base.empty()) used.insert(st.base); }
+    for (auto& it : P.items) if (it.premise && used.count(it.name)) for (auto& f : it.concl) if (NDG_PREDS.count(f.p)) nd.push_back(words(f));
+    for (auto& f : C.goal) g.push_back(words(f));
+    string cond = joinAnd(pw) + (nd.empty() ? "" : ", where " + joinAnd(nd));
+    string s = "\\noindent{\\bfseries In words:} " + (cond.empty() ? joinAnd(g) : "If " + cond + ", then " + joinAnd(g)) + ".\\\\\n";
+    s += "{\\bfseries Premises:} " + premisesList(C) + ".\\\\\n";
+    if (!nd.empty()) s += "{\\bfseries Non-degeneracy} (used by the proof){\\bfseries :} " + joinAnd(nd, ", ") + ".\\\\\n";
+    return s + "{\\bfseries Goal:} " + joinAnd(g) + ".\n";
+}
+
+string condensedStatement(const Proof& P, const CProof& C) {
+    if (C.goal.empty()) return premisesText(C);
+    return "\\begin{theorem}[" + esc(P.name) + "]\\upshape\\ \\\\\n" + condensedPremisesAndGoal(P, C) + "\\end{theorem}\n";
+}
+
+string condensedLemmas(const Proof& P, const CProof& C) {
+    ORDER = C.order;
     vector<string> keep;
     for (auto& it : P.items) if (find(C.lemmas.begin(), C.lemmas.end(), it.name) != C.lemmas.end()) keep.push_back("\\item " + esc(it.name) + ": " + lemmaWords(it) + ".");
-    if (!keep.empty()) { o << "\\noindent{\\bfseries Lemmas used} (non-degeneracy conditions omitted):\n\\begin{enumerate}\n"; for (auto& k : keep) o << k << "\n"; o << "\\end{enumerate}\n"; }
-    return o.str();
+    if (keep.empty()) return "";
+    string s = "\\noindent{\\bfseries Lemmas used} (non-degeneracy conditions omitted):\n\\begin{enumerate}\n";
+    for (auto& k : keep) s += k + "\n";
+    return s + "\\end{enumerate}\n";
 }
 
 // ---------------------------------------------------------------------------------------
@@ -235,13 +265,21 @@ string condensedSteps(const CProof& C) {
 // ---------------------------------------------------------------------------------------
 
 string writeCondensed(const Proof& P, const CProof& C, const string& file) {
+    return writeDocument(P, C, "", "", file);
+}
+
+// ---------------------------------------------------------------------------------------
+
+string writeDocument(const Proof& P, const CProof& C, const string& figure, const string& complete, const string& file) {
     ostringstream o;
-    o << header(P, P.author + " (condensed)") << " \n\n" << condensedPremisesAndLemmas(P, C);
-    ORDER = C.order;
-    string thm;
-    if (!C.goal.empty()) { vector<string> g; for (auto& f : C.goal) g.push_back(words(f));
-        thm = "\\begin{theorem}[" + esc(P.name) + "] Under the premises, " + joinAnd(g) + ".\n\\end{theorem}"; }
-    o << "\n\\hrulefill\n\n" << thm << "\n\n\\newcounter{proofstepnum}\n\\setcounter{proofstepnum}{0}\n\n" << condensedSteps(C) << "\\end{document}\n";
+    o << header(P, complete.empty() ? P.author + " (condensed)" : P.author) << " \n\n" << condensedStatement(P, C) << "\n";
+    if (!figure.empty())
+        o << "\\IfFileExists{" << figure << "}{\\begin{center}\\input{" << figure << "}\\end{center}}{}\n\n";
+    o << condensedLemmas(P, C) << "\n\\hrulefill\n\n\\newcounter{proofstepnum}\n\\setcounter{proofstepnum}{0}\n\n";
+    if (!complete.empty()) o << "\\section*{Proof outline}\n\n";
+    o << condensedSteps(C);
+    if (!complete.empty()) o << "\\newpage\n\\section*{Full proof}\n\n\\setcounter{proofstepnum}{0}\n\n" << complete;
+    o << "\\end{document}\n";
     ofstream of(file); if (!of) return "cannot write " + file;
     of << o.str(); return "";
 }

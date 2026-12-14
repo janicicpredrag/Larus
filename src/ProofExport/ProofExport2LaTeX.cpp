@@ -188,23 +188,17 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
   outfile << "\\end{theorem}" << endl << endl;
 
   mOldIllustration = params.mbGCLCpredicates;
-  if (!mIllustrations.statement.empty())   // ADGlib conjectures: the statement in words and the figure of the premises
+  bool condensed = !mCondensed.steps.empty();   // ADGlib conjectures: the statement, the figure, the lemmas in words
+  if (condensed)
+    outfile << mCondensed.statement << endl;
+  else if (!mIllustrations.statement.empty())
     outfile << mIllustrations.statement << endl << endl;
   if (!mIllustrations.premisesTikZ.empty())
     outfile << "\\begin{center}\\input{" << mIllustrations.premisesTikZ << "}\\end{center}" << endl << endl;
-
-  if (T.NumberOfOriginalAxioms() > 0) {
-    outfile << "\\noindent " << endl;
-    outfile << "{\\bfseries Axioms:} " << endl;
-    outfile << "\\begin{enumerate}" << endl;
-    for (size_t i = 0, size = T.NumberOfOriginalAxioms(); i < size; i++) {
-      outfile << "\\item ";
-      OutputCLFormula(outfile, get<0>(T.OriginalAxiom(i)),
-                      latexize(get<1>(T.OriginalAxiom(i))));
-    }
-    outfile << "\\end{enumerate}" << endl << endl;
-    outfile << "\\hrulefill" << endl << endl;
-  }
+  if (condensed)
+    outfile << mCondensed.lemmas << endl << "\\hrulefill" << endl << endl;
+  else
+    OutputAxioms(outfile, T, "Axioms:");   // with a condensed proof: in the full proof
 
   if (T.mDerivedLemmas.size() > 0) {
     outfile << "\\noindent " << endl;
@@ -239,11 +233,12 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
   outfile << "\\newcounter{proofstepnum}" << endl;
   outfile << "\\setcounter{proofstepnum}{0}" << endl << endl;
 
-  if (!mCondensed.empty()) {   // ADGlib conjectures: the condensed proof and the proof illustration, then the full proof
+  if (condensed) {   // ADGlib conjectures: the condensed proof and the proof illustration, then the full proof
     outfile << "\\newpage" << endl << "\\section*{Proof outline}" << endl << endl;
-    outfile << mCondensed << endl;
+    outfile << mCondensed.steps << endl;
     OutputProofIllustration(outfile);
     outfile << "\\newpage" << endl << "\\section*{Full proof}" << endl << endl;
+    OutputAxioms(outfile, T, "Lemmas used:");
     outfile << "\\setcounter{proofstepnum}{0}" << endl << endl;
   }
 
@@ -322,6 +317,22 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
 
 // ---------------------------------------------------------------------------------
 
+// the axioms of the theory (the lemmas, for ADGlib conjectures) in the formal notation
+void ProofExport2LaTeX::OutputAxioms(ofstream &outfile, Theory &T, const string &title) {
+  if (T.NumberOfOriginalAxioms() == 0) return;
+  outfile << "\\noindent " << endl;
+  outfile << "{\\bfseries " << title << "} " << endl;
+  outfile << "\\begin{enumerate}" << endl;
+  for (size_t i = 0, size = T.NumberOfOriginalAxioms(); i < size; i++) {
+    outfile << "\\item ";
+    OutputCLFormula(outfile, get<0>(T.OriginalAxiom(i)), latexize(get<1>(T.OriginalAxiom(i))));
+  }
+  outfile << "\\end{enumerate}" << endl << endl;
+  outfile << "\\hrulefill" << endl << endl;
+}
+
+// ---------------------------------------------------------------------------------
+
 // ADGlib conjectures: the premises (grey) and the goal (red) on the figure
 void ProofExport2LaTeX::OutputProofIllustration(ofstream &outfile) {
   if (mIllustrations.proofTikZ.empty()) return;
@@ -338,7 +349,7 @@ void ProofExport2LaTeX::OutputEpilogue(ofstream &outfile) {
 
   outfile << endl << "\\vspace{5pt}" << endl << "\\noindent" << endl << endl;
   if (!mIllustrations.proofTikZ.empty()) {
-    if (mCondensed.empty()) OutputProofIllustration(outfile);   // otherwise after the proof outline
+    if (mCondensed.steps.empty()) OutputProofIllustration(outfile);   // otherwise after the proof outline
   } else if (mOldIllustration) {
     outfile << "\% " << endl;
     outfile << "\\begin{center}" << endl;

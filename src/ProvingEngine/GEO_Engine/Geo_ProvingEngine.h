@@ -28,8 +28,13 @@ private:
   vector<Fact> mPremises;
 };
 
-// The condensed proof (LaTeX fragment and text) of a linear proof; returns "" or the reason.
-string CondenseCLProof(Theory &T, const CLProof &proof, string &latex, string &text, string &msg);
+// The parts of the condensed proof in LaTeX: the premises (H1), ... and the goal; the lemmas used in words; the steps
+struct CondensedLaTeX {
+  string statement, lemmas, steps;
+};
+
+// The condensed proof (LaTeX parts and text) of a linear proof; returns "" or the reason.
+string CondenseCLProof(Theory &T, const CLProof &proof, CondensedLaTeX &latex, string &text, string &msg);
 
 // The illustrations in the LaTeX file; the .tkz paths are relative to the output folder ("" if not made).
 struct Illustrations {

@@ -148,7 +148,7 @@ static string CondensedText(const CProof &c) {
 
 // ---------------------------------------------------------------------------------------
 
-string CondenseCLProof(Theory &T, const CLProof &proof, string &latex, string &text, string &msg) {
+string CondenseCLProof(Theory &T, const CLProof &proof, CondensedLaTeX &latex, string &text, string &msg) {
   adglibgeoprover::Proof gp;
   string e = CLProofToGeoProof(T, proof, gp);
   if (!e.empty()) return e;
@@ -159,7 +159,9 @@ string CondenseCLProof(Theory &T, const CLProof &proof, string &latex, string &t
     e = adglibgeoprover::condense::condense(gp, cp);
     if (!e.empty()) return e;
     msg = gp.name + ": " + to_string(cp.fullSteps) + " steps -> " + to_string(cp.steps.size());
-    latex = adglibgeoprover::latex::condensedPremisesAndLemmas(gp, cp) + "\n" + adglibgeoprover::latex::condensedSteps(cp);
+    latex.statement = adglibgeoprover::latex::condensedPremisesAndGoal(gp, cp);
+    latex.lemmas = adglibgeoprover::latex::condensedLemmas(gp, cp);
+    latex.steps = adglibgeoprover::latex::condensedSteps(cp);
     text = CondensedText(cp);
     return "";
   } catch (const exception &ex) {

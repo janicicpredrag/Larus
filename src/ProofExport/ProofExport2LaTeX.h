@@ -7,7 +7,8 @@
 class ProofExport2LaTeX : public ProofExport {
 public:
   ProofExport2LaTeX(string &filename) { mFileName = filename; }
-  void SetCondensed(const string &latex) { mCondensed = latex; }   // the condensed proof, put before the complete one
+  // ADGlib conjectures: the condensed proof; its statement and lemmas after the theorem, its steps before the complete proof
+  void SetCondensed(const CondensedLaTeX &latex) { mCondensed = latex; }
   // the statement in words and the figure of the premises (after the theorem), the proof illustration (at the end)
   void SetIllustrations(const Illustrations &illustrations) { mIllustrations = illustrations; }
   // an ADGlib conjecture: the facts of the complete proof in geometric notation, the constants of the theorem as its points
@@ -25,6 +26,7 @@ private:
                       proverParams &params);
   void OutputProof(ofstream &outfile, const CLProof &p, unsigned level);
   void OutputEpilogue(ofstream &outfile);
+  void OutputAxioms(ofstream &outfile, Theory &T, const string &title);
   void OutputProofIllustration(ofstream &outfile);
   void OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level);
   void OutputProofEnd(ofstream &outfile, const ByAssumption *ba,
@@ -40,7 +42,7 @@ private:
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
   string mFileName;
-  string mCondensed;
+  CondensedLaTeX mCondensed;
   Illustrations mIllustrations;
   bool mOldIllustration = false;   // -gclcp: Larus's illustration of the proof
   bool mGeometric = false;

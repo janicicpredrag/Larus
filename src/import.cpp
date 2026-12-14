@@ -459,7 +459,8 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
         continue;
 
       // the condensed proof, for each ADGlib conjecture: before the complete proof, in LaTeX and in the text export
-      string condensedLaTeX, condensedText;
+      CondensedLaTeX condensedLaTeX;
+      string condensedText;
       if (params.mbADGlib && params.number_of_abducts == 0) {
         string msg;
         string e = CondenseCLProof(T, proof, condensedLaTeX, condensedText, msg);
