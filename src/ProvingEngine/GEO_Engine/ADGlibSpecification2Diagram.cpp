@@ -404,7 +404,12 @@ struct Plan {
         for (size_t i = 0; i < input.size();) {
             DF f = input[i];
             if (isNonConstructive(f.p)) { addNDG(f); input.erase(input.begin() + i); r = Progress; continue; }
-            if (f.p == CONG_ANGLES && allFixed(f, 0)) { addNDG(f); input.erase(input.begin() + i); r = Progress; continue; }
+            if (f.p == CONG_ANGLES && allFixed(f, 0)) {
+                // not used to construct a point: in the first pass critical (as other premises; otherwise a plan would
+                // be accepted whose diagram meets the angles only by chance), in the second pass checked in the diagram
+                if (!CHECKS) { if (VERBOSE) cerr << "fig:   critical (all points fixed): " << fstr(f) << endl; return Over; }
+                addNDG(f); input.erase(input.begin() + i); r = Progress; continue;
+            }
             bool eqFun = f.p == "=" && !cmp(f.a[0]) && cmp(f.a[1]) && (ts(f.a[1], ", ") == "freepoint(null, null)" || allFixed(f.a[1]));
             bool interFun = (f.p == INTER_L_L || f.p == INTER_C_L || f.p == INTER_C_C) && allFixed(f, 1);
             if (eqFun || interFun) { fixed.insert(ts(f.a[0])); output.push_back(f); input.erase(input.begin() + i); return Progress; }
@@ -620,6 +625,16 @@ static void footOf(const Pt& A, const Pt& B, const Pt& C, Pt& P) { Ln l, p; line
 
 // ---------------------------------------------------------------------------------------
 
+// the point A + r (B - A)
+static Pt along(const Pt& A, const Pt& B, double r) { return {A.x + r * (B.x - A.x), A.y + r * (B.y - A.y)}; }
+
+// ---------------------------------------------------------------------------------------
+
+// the reflection of A in the line BC (A + 2 (F - A), F the foot of A on BC)
+static Pt reflectIn(const Pt& A, const Pt& B, const Pt& C) { Pt F; footOf(A, B, C, F); return {2 * F.x - A.x, 2 * F.y - A.y}; }
+
+// ---------------------------------------------------------------------------------------
+
 static void centerOfArcAngle(const Pt& X, const Pt& Y, const Pt& A, const Pt& B, const Pt& C, Pt& O) {
     Pt Z = rotatePt(Y, X, angleABC(A, B, C) - M_PI / 2);   // the toolkit used 3.14159/2; GCLC computes with phi-90
     Ln l1, l2; lineOf(X, Z, l1); med(X, Y, l2); interLL(l1, l2, O);
@@ -628,13 +643,19 @@ static void centerOfArcAngle(const Pt& X, const Pt& Y, const Pt& A, const Pt& B,
 // ---------------------------------------------------------------------------------------
 
 // a random parameter in [lo,hi] at least 0.1 away from each value in avoid, with the 5 decimals GCLC gets
+// p/16 with p odd (exact in binary: GCLC's algebraic provers compute with these ratios as floating-point
+// coefficients, and a ratio such as 0.61323 leaves a nonzero remainder in a linear system, read as "disproved"),
+// p not 1, 3, 9 (p/16 is then no ratio constant of ADGlib, which would put the point in a special position),
+// strictly between lo and hi, not within 0.1 of the values to avoid
 static double randomParam(double lo, double hi, initializer_list<double> avoid) {
-    for (;;) {
-        double r = lo + (hi - lo) * urand(); bool ok = true;
+    for (int tries = 0; tries < 1000; tries++) {
+        long p = lround((lo + (hi - lo) * urand()) * 16);
+        if (p % 2 == 0 || labs(p) == 1 || labs(p) == 3 || labs(p) == 9) continue;
+        double r = p / 16.0; bool ok = r > lo && r < hi;
         for (double a : avoid) if (fabs(r - a) < 0.1) ok = false;
-        r = round(r * 1e5) / 1e5;
         if (ok) return r;
     }
+    throw runtime_error("no ratio in the range");   // a range too narrow: another attempt of the figure
 }
 
 // ---------------------------------------------------------------------------------------
@@ -705,6 +726,13 @@ static string d2s(double v, int prec) { char b[64]; snprintf(b, sizeof b, "%.*f"
 static const map<string, double> RATIOS = {{string(FUN_RATIO2_m1), -2.0}, {string(FUN_RATIO1_m2), -0.5}, {string(FUN_RATIO1_2), 0.5}, {string(FUN_RATIO2_1), 2.0},
                                            {string(FUN_RATIO3_2), 1.5}, {string(FUN_RATIO2_3), 2.0 / 3}, {string(FUN_RATIO2_m3), -2.0 / 3}};
 
+// the GCLC text of a point X on the line named m, perpendicular to the direction UV, at the coordinates P: the foot of a
+// hidden free point __Q (P moved along UV); GCLC's provers have no other random point on a line given as a line
+static string footOnLine(const string& X, const string& m, const Pt& P, const Pt& U, const Pt& V, const string& q) {
+    double d = dist(U, V), k = 10 / (d > 0 ? d : 1);
+    return "point " + q + " " + d2s(P.x + k * (V.x - U.x), 5) + " " + d2s(P.y + k * (V.y - U.y), 5) + "\nfoot " + X + " " + q + " " + m + "\n";
+}
+
 struct Text {   // the GCLC text; built only for the successful attempt (computed again with the same random numbers)
     string s; bool on = true;
     Text& operator+=(const string& x) { if (on) s += x; return *this; }
@@ -718,6 +746,34 @@ struct Diagram {
     // text is kept back, and written only if they are used other than for their line; a line through such a point
     // and a point on its line is written with GCLC's med, perp, parallel or bis (2026-12-08)
     map<string, string> pending; map<string, AuxLine> auxLine; int lineNo = 0;
+    // a fresh name for an auxiliary GCLC object (GCLC's provers do not handle a name defined twice)
+    int freshNo = 0; string fresh(const string& base) { return base + to_string(freshNo++); }
+    // the arguments of the plan's function that defines n, if it is fn (else none)
+    static vector<string> definedAs(const vector<DF>& plan, const string& n, string_view fn) {
+        for (auto& f : plan)
+            if (f.p == "=" && ts(f.a[0]) == n && f.a[1]->name == fn) {
+                vector<string> r;
+                for (auto& t : f.a[1]->args) r.push_back(ts(t));
+                return r;
+            }
+        return {};
+    }
+    // a point used by a step of the plan after step i
+    static bool usedLater(const vector<DF>& plan, size_t i, const string& n) {
+        for (size_t j = i + 1; j < plan.size(); j++)
+            for (auto& t : plan[j].a) {
+                string w, all = ts(t, " ") + " ";
+                for (char ch : all) {
+                    if (isalnum((unsigned char)ch) || ch == '_') { w += ch; continue; }
+                    if (w == n) return true;
+                    w.clear();
+                }
+            }
+        return false;
+    }
+    set<string> unwritten;   // points with coordinates (for the checks) that are not in the GCLC text
+    set<string> statement;   // the points of the statement (always written: the goal and the drawing use them)
+    bool angleGoal = false;  // the goal is about angles (full-angle equality or value, congruent angles)
     void flush(const string& n) {
         auto it = pending.find(n);
         if (it != pending.end()) { string s = it->second; pending.erase(it); g += s; }
@@ -763,7 +819,7 @@ struct Diagram {
     Pt P(const string& n) { auto it = pts.find(n); return it == pts.end() ? Pt() : it->second; }
 
     void once(const vector<DF>& plan) {
-        pts.clear(); freePts.clear(); pending.clear(); auxLine.clear(); commented.clear(); lineNo = 0;
+        pts.clear(); freePts.clear(); pending.clear(); auxLine.clear(); commented.clear(); lineNo = 0; freshNo = 0; unwritten.clear();
         g = "dim 100 100\ncolor 220 220 220\nnormal\n";
         for (auto& f : plan) {
             string s[10]; Pt A[10];
@@ -807,7 +863,7 @@ struct Diagram {
                     g += "line l " + s[2] + " " + s[3] + "\nfoot " + s[0] + " " + s[1] + " l\ndrawline " + s[2] + " " + s[3] + "\ndrawsegment " + s[0] + " " + s[1] + "\n";
                 } else if (fn == FUN_RAND_ON_LINE) {
                     double r = randomParam(-2, 1, {0, 1});
-                    A[0] = {A[1].x + r * (A[2].x - A[1].x), A[1].y + r * (A[2].y - A[1].y)};
+                    A[0] = along(A[1], A[2], r);
                     g += "color 220 220 220\ntowards " + s[0] + " " + s[1] + " " + s[2] + " " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[2] + "\n";
                 } else if (fn == FUN_RAND_ON_PARALLEL) {
                     double r = randomParam(0, 2, {0});
@@ -817,9 +873,10 @@ struct Diagram {
                 } else if (fn == FUN_RAND_ON_SEG_BIS) {
                     double r = randomParam(0, 2, {0});
                     A[0] = {(A[1].x + A[2].x) / 2 + r * (-(A[1].y - A[2].y)), (A[1].y + A[2].y) / 2 + r * (A[1].x - A[2].x)};
-                    g += "color 220 220 220\nmidpoint __P1 " + s[1] + " " + s[2] + "\nrotate __P2 __P1 90 " + s[1] + " \n";
-                    g += "towards " + s[0] + " __P1 __P2 " + d2s(2 * r, 5) + "\n";   // __P2 - __P1 is half of rot90(A-B)
-                    g += "drawline __P1 " + s[0] + "\ndrawsegment " + s[0] + " " + s[1] + "\ndrawsegment " + s[0] + " " + s[2] + "\n";
+                    // (GCLC's provers do not support rotate: the bisector by med, the point on it by footOnLine)
+                    string m = fresh("__m"), M = fresh("__M");
+                    g += "color 220 220 220\nmed " + m + " " + s[1] + " " + s[2] + "\n" + footOnLine(s[0], m, A[0], A[1], A[2], fresh("__Q"));
+                    g += "midpoint " + M + " " + s[1] + " " + s[2] + "\ndrawline " + M + " " + s[0] + "\ndrawsegment " + s[0] + " " + s[1] + "\ndrawsegment " + s[0] + " " + s[2] + "\n";
                 } else if (fn == FUN_RAND_ON_ANG_BIS) {
                     double AB = dist(A[1], A[2]), CB = dist(A[3], A[2]), q = AB / (AB + CB);
                     Pt E = {A[1].x + q * (A[3].x - A[1].x), A[1].y + q * (A[3].y - A[1].y)};
@@ -842,36 +899,82 @@ struct Diagram {
                     footOf(A[1], A[2], A[3], F);
                     double CF = dist(A[1], F), AB = dist(A[2], A[3]);
                     if (CF > 1e-6 * (AB > 0 ? AB : 1)) {
-                        double k = ((A[0].x - A[1].x) * (F.x - A[1].x) + (A[0].y - A[1].y) * (F.y - A[1].y)) / (CF * CF);
+                        // X = s1 + k (F - s1), k a multiple of 1/16 (see randomParam), about as far as with r
+                        double k0 = r * AB / CF, k = randomParam(-2 * max(k0, 0.5), 2 * max(k0, 0.5), {0, 1});
+                        A[0] = along(A[1], F, k);
                         g += "color 220 220 220\nline __l " + s[2] + " " + s[3] + "\nfoot __F " + s[1] + " __l\n";
                         g += "towards " + s[0] + " " + s[1] + " __F " + d2s(k, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
-                    } else {
-                        g += "color 220 220 220\nrotate __P1 " + s[2] + " 90 " + s[3] + "\ntowards __P2 " + s[2] + " __P1 " + d2s(r, 5) + "\n";
-                        g += "translate " + s[0] + " " + s[2] + " __P2 " + s[1] + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                    } else {   // s[1] on s[2]s[3]: the perpendicular by perp, the point on it by footOnLine
+                        string l = fresh("__l"), m = fresh("__m");
+                        g += "color 220 220 220\nline " + l + " " + s[2] + " " + s[3] + "\nperp " + m + " " + s[1] + " " + l + "\n" + footOnLine(s[0], m, A[0], A[2], A[3], fresh("__Q"));
+                        g += "drawline " + s[1] + " " + s[0] + "\n";
                     }
                 } else if (fn == FUN_RAND_ON_RAY_COMPL) {
                     double r = randomParam(0, 1, {0});
                     Pt Z = {2 * A[1].x - A[2].x, 2 * A[1].y - A[2].y};
-                    A[0] = {A[1].x + r * (Z.x - A[1].x), A[1].y + r * (Z.y - A[1].y)};
+                    A[0] = along(A[1], Z, r);
                     g += "color 220 220 220\nsim __P " + s[1] + " " + s[2] + "\ntowards " + s[0] + " " + s[1] + " __P " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
-                } else if (fn == FUN_RAND_ON_ANG_RAY) {
+                } else if (fn == FUN_RAND_ON_ANG_RAY && s[4] == s[1] && (s[3] == s[2] || s[5] == s[2])) {
+                    // the angle has the vertex of the ray and shares a side with it (the ray starts from s[1]s[2]): the
+                    // ray is the reflection of the angle's other side s[1]q in the line s[1]s[2] (rotated the other way,
+                    // it would be s[1]q itself); in GCLC commands its provers support: the reflection of q is q + 2(F - q),
+                    // F the foot of q on s[1]s[2]
+                    const string& q = s[3] == s[2] ? s[5] : s[3];
+                    Pt X = reflectIn(s[3] == s[2] ? A[5] : A[3], A[1], A[2]);
+                    double r = randomParam(0, 1, {0});
+                    A[0] = along(A[1], X, r);
+                    string l = fresh("__l"), f = fresh("__F"), p = fresh("__P");
+                    g += "color 220 220 220\nline " + l + " " + s[1] + " " + s[2] + "\nfoot " + f + " " + q + " " + l + "\ntowards " + p + " " + q + " " + f + " 2\n";
+                    g += "towards " + s[0] + " " + s[1] + " " + p + " " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_RAND_ON_ANG_RAY && angleGoal) {
+                    // the goal is about angles (GCLC's algebraic provers do not take it): the rotation by the angle
+                    // (angle_o), which the synthetic prover reads as the equality of the angles
                     int sign = coin() ? 1 : -1;   // the ray on either side, at random
                     Pt X = rotatePt(A[2], A[1], sign * angleABC(A[5], A[4], A[3]));
                     double r = randomParam(0, 1, {0});
-                    A[0] = {A[1].x + r * (X.x - A[1].x), A[1].y + r * (X.y - A[1].y)};
+                    A[0] = along(A[1], X, r);
+                    string phi = fresh("__phi"), p = fresh("__P");
                     g += "color 220 220 220\n";
-                    if (sign > 0) g += "angle_o __phi " + s[5] + " " + s[4] + " " + s[3] + "\nrotate __P " + s[1] + " __phi " + s[2] + "\n";
-                    else g += "angle_o phiray " + s[5] + " " + s[4] + " " + s[3] + "\nexpression phirayneg { -phiray }\nrotate __P " + s[1] + " phirayneg " + s[2] + "\n";
-                    g += "towards " + s[0] + " " + s[1] + " __P " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                    if (sign > 0) g += "angle_o " + phi + " " + s[5] + " " + s[4] + " " + s[3] + "\nrotate " + p + " " + s[1] + " " + phi + " " + s[2] + "\n";
+                    else g += "angle_o " + phi + " " + s[3] + " " + s[4] + " " + s[5] + "\nrotate " + p + " " + s[1] + " " + phi + " " + s[2] + "\n";
+                    g += "towards " + s[0] + " " + s[1] + " " + p + " " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
+                } else if (fn == FUN_RAND_ON_ANG_RAY) {
+                    // the angle s3 s4 s5 copied at s1 from the side s1s2 (to either side, at random): the rotation of s2
+                    // about s1 by the angle is the composition of the reflections in a, the parallel through s1 to
+                    // s4s3, and b, the parallel through s1 to the bisector s4E of the angle (E on s3s5), or the other
+                    // way round (the other side); GCLC's provers do not support rotate
+                    Pt E; { double d3 = dist(A[4], A[3]), d5 = dist(A[4], A[5]), q = d3 / (d3 + d5);
+                            E = {A[3].x + q * (A[5].x - A[3].x), A[3].y + q * (A[5].y - A[3].y)}; }
+                    Pt a2 = {A[1].x + A[3].x - A[4].x, A[1].y + A[3].y - A[4].y}, b2 = {A[1].x + E.x - A[4].x, A[1].y + E.y - A[4].y};
+                    bool ab = coin();
+                    Pt B1 = reflectIn(A[2], A[1], ab ? a2 : b2), X = reflectIn(B1, A[1], ab ? b2 : a2);
+                    double r = randomParam(0, 1, {0});
+                    A[0] = along(A[1], X, r);
+                    string la = fresh("__l"), pa = fresh("__l"), lb = fresh("__l"), le = fresh("__l"), e = fresh("__E"), lc = fresh("__l"),
+                           pb = fresh("__l"), f1 = fresh("__F"), b1 = fresh("__P"), f2 = fresh("__F"), x = fresh("__P");
+                    g += "color 220 220 220\nline " + la + " " + s[4] + " " + s[3] + "\nparallel " + pa + " " + s[1] + " " + la + "\n";
+                    g += "bis " + lb + " " + s[3] + " " + s[4] + " " + s[5] + "\nline " + le + " " + s[3] + " " + s[5] + "\nintersec " + e + " " + lb + " " + le + "\n";
+                    g += "line " + lc + " " + s[4] + " " + e + "\nparallel " + pb + " " + s[1] + " " + lc + "\n";
+                    string first = ab ? pa : pb, second = ab ? pb : pa;
+                    g += "foot " + f1 + " " + s[2] + " " + first + "\ntowards " + b1 + " " + s[2] + " " + f1 + " 2\n";
+                    g += "foot " + f2 + " " + b1 + " " + second + "\ntowards " + x + " " + b1 + " " + f2 + " 2\n";
+                    g += "towards " + s[0] + " " + s[1] + " " + x + " " + d2s(r, 5) + "\ndrawline " + s[1] + " " + s[0] + "\n";
                 } else if (fn == FUN_CENTER_OF_ARC_ANG) {
                     centerOfArcAngle(A[1], A[2], A[3], A[4], A[5], A[0]);
                     g += "color 220 220 220\nangle_o phi " + s[3] + " " + s[4] + " " + s[5] + "\nexpression phi' { phi-90 }\nrotate __P " + s[1] + " phi' " + s[2] + "\n";
                     g += "line __l1 " + s[1] + "  __P \nmed __l2 " + s[1] + " " + s[2] + "\nintersec " + s[0] + " __l1 __l2\n";
                     g += "drawsegment " + s[3] + " " + s[4] + "\ndrawsegment " + s[4] + " " + s[5] + "\n";
                 } else if (fn == FUN_RAND_ON_CIRCLE) {
-                    double deg = round(360 * urand() * 1e5) / 1e5, an = deg * M_PI / 180;
+                    // X on the circle with centre O = s1 through A = s2: the reflection of A in the foot F of O on the
+                    // line through A and a hidden point Q (GCLC's provers do not support rotate)
+                    double deg = round((20 + 320 * urand()) * 1e5) / 1e5, an = deg * M_PI / 180;
                     A[0] = {A[1].x + (A[2].x - A[1].x) * cos(an) - (A[2].y - A[1].y) * sin(an), A[1].y + (A[2].x - A[1].x) * sin(an) + (A[2].y - A[1].y) * cos(an)};
-                    g += "color 220 220 220\nrotate " + s[0] + " " + s[1] + " " + d2s(deg, 5) + " " + s[2] + "\ndrawcircle " + s[1] + " " + s[2] + "\n";
+                    Pt Q = {stod(d2s((A[0].x + A[2].x) / 2, 5)), stod(d2s((A[0].y + A[2].y) / 2, 5))};   // as written
+                    Pt Fp; footOf(A[1], A[2], Q, Fp);   // A reflected in the foot of O on AQ
+                    A[0] = {2 * Fp.x - A[2].x, 2 * Fp.y - A[2].y};
+                    string q = fresh("__Q"), m = fresh("__l"), F = fresh("__F");
+                    g += "color 220 220 220\npoint " + q + " " + d2s(Q.x, 5) + " " + d2s(Q.y, 5) + "\nline " + m + " " + s[2] + " " + q + "\n";
+                    g += "foot " + F + " " + s[1] + " " + m + "\ntowards " + s[0] + " " + s[2] + " " + F + " 2\ndrawcircle " + s[1] + " " + s[2] + "\n";
                 } else if (fn == FUN_SCALED || fn == FUN_SCALED_INV) {
                     double k = ratioConstant(s[4]); if (fn == FUN_SCALED_INV) k = 1 / k;
                     A[0] = {A[3].x + k * (A[2].x - A[1].x), A[3].y + k * (A[2].y - A[1].y)};
@@ -883,7 +986,7 @@ struct Diagram {
                     g += "color 220 220 220\ntranslate __T " + s[1] + " " + s[2] + " " + s[3] + "\nrotate " + s[0] + " " + s[3] + " " + d2s(deg, 5) + " __T\ndrawline " + s[3] + " " + s[0] + "\n";
                 } else if (RATIOS.count(fn)) {
                     double r = RATIOS.at(fn);
-                    A[0] = {A[1].x + r * (A[2].x - A[1].x), A[1].y + r * (A[2].y - A[1].y)};
+                    A[0] = along(A[1], A[2], r);
                     g += "towards " + s[0] + " " + s[1] + " " + s[2] + " " + d2s(r, 5) + "\ndrawsegment " + s[1] + " " + s[2] + "\n";
                 } else if (fn == FUN_RAND_INTER_C_L) {
                     Ln l; lineOf(A[3], A[4], l); Cr c = {A[1].x, A[1].y, dist(A[1], A[2])}; Pt X; bool first = coin();
@@ -923,11 +1026,96 @@ struct Diagram {
                     Ln l; lineOf(A[4], A[5], l); Cr c = {A[2].x, A[2].y, dist(A[2], A[3])}; bool swp = coin();
                     if (swp) interLC(l, c, A[0], A[1]); else interLC(l, c, A[1], A[0]);
                     string dl, lc = lineCmd("l", s[4], s[5], dl);
+                    // a point K of the line on the circle: the other intersection is K + 2(F - K), F the foot of the
+                    // centre on the line (GCLC's algebraic provers fail on intersec2 through a known point); s[1] is K
+                    int k = -1;
+                    for (int i : {4, 5}) if (pts.count(s[i]) && fabs(dist(A[2], A[i]) - c.r) < 1e-6 * max(1.0, c.r)) k = i;
+                    if (k > 0 && !isEqual(A[0], A[k]) && !isEqual(A[1], A[k])) k = -1;   // K must be one of the intersections
+                    // an angle bisector bis l a b c through the vertex K = b: the line through b and the point where it
+                    // meets ac (the synthetic prover has no foot on a bisector, and the order of intersec2 on a
+                    // bisector is not the planner's); the foot is taken on that line
+                    string ln = "l";
+                    if (k > 0 && lc.rfind("bis ", 0) == 0) {
+                        istringstream bs(lc); string cmd, nm, ba, bb, bc; bs >> cmd >> nm >> ba >> bb >> bc;
+                        if (bb == s[k]) {
+                            string e = fresh("__l"), x = fresh("__X"); ln = fresh("__l");
+                            lc += "line " + e + " " + ba + " " + bc + "\nintersec " + x + " l " + e + "\nline " + ln + " " + bb + " " + x + "\n";
+                        } else k = -1;
+                    } else if (lc.rfind("bis ", 0) == 0) k = -1;
+                    if (k > 0) {   // X = K + 2 (F - K), F the foot of the centre on the line
+                        Pt F; footOf(A[2], A[4], A[5], F); A[1] = A[k]; A[0] = along(A[k], F, 2);
+                    }
+                    // the second point is written only if a later step uses it
+                    bool second = statement.count(s[1]) || usedLater(plan, &f - plan.data(), s[1]);
+                    auto both = [&](bool written) {   // the two points computed, the second written or not
+                        add(s[0], A[0]); pts[s[1]] = A[1];
+                        if (written) g += "% value2: " + d2s(A[1].x, 2) + "," + d2s(A[1].y, 2) + "\n\n";
+                        else unwritten.insert(s[1]);
+                    };
+                    if (k > 0 && !second) {
+                        string Q;   // the centre defined as the midpoint of K and Q: X is the foot of Q on the line (Thales)
+                        vector<string> mid = definedAs(plan, s[2], FUN_MIDPOINT);
+                        if (mid.size() == 2 && (mid[0] == s[k] || mid[1] == s[k])) Q = mid[0] == s[k] ? mid[1] : mid[0];
+                        if (Q == s[0] || Q == s[1] || unwritten.count(Q)) Q.clear();
+                        if (s[4] == s[2] || s[5] == s[2]) {   // the line through the centre O: X = K + 2(O - K)
+                            flush(s[2]); flush(s[3]);
+                            g += "color 220 220 220\n" + lc + "towards " + s[0] + " " + s[k] + " " + s[2] + " 2\n" + dl;
+                            g += "drawcircle " + s[2] + " " + s[3] + "\n";   // only drawn
+                            both(false);
+                            continue;
+                        }
+                        if (!Q.empty()) {         // the centre (only drawn, if not used later) is not needed
+                            flush(Q);
+                            notDrawn(s[2], "; " + s[0] + " is the foot of " + Q + " on the line");
+                            g += "color 220 220 220\n" + lc + "foot " + s[0] + " " + Q + " " + ln + "\n" + dl + "drawsegment " + Q + " " + s[0] + "\n";
+                            both(false);
+                            continue;
+                        }
+                    }
                     flush(s[2]); flush(s[3]);
+                    if (k > 0) {
+                        string fF = fresh("__F");
+                        g += "color 220 220 220\n" + lc + "foot " + fF + " " + s[2] + " " + ln + "\ntowards " + s[0] + " " + s[k] + " " + fF + " 2\n";
+                        if (second) g += "towards " + s[1] + " " + s[k] + " " + fF + " 0\n";
+                        g += dl + "drawcircle " + s[2] + " " + s[3] + "\n";   // only drawn
+                        both(second);
+                        continue;
+                    }
+                    // the centre O on the line and the radius |UV| for earlier points U, V, the line parallel to UV: the
+                    // intersections are O + (V - U) and O - (V - U), so translations (sratio U V O X = 1, or V U O X)
+                    // and no intersec2 (e.g. the line through D parallel to BC and the circle with centre D through
+                    // the translation of D by BC); with the centre off the line only X = O + (V - U) is known (the
+                    // other intersection is not a translation), so only if the second point is not used
+                    // (by the plan: the radius point is the translation of the centre by UV, the line goes through the
+                    // centre and its other point is on the parallel to UV through it)
+                    bool centreOn = s[4] == s[2] || s[5] == s[2];
+                    vector<string> tr = definedAs(plan, s[3], FUN_TRANSLATE);
+                    vector<string> par = definedAs(plan, s[4] == s[2] ? s[5] : s[4], FUN_RAND_ON_PARALLEL);
+                    bool byPlan = tr.size() == 3 && tr[2] == s[2] && par.size() == 3 && par[0] == s[2] &&
+                                  set<string>{par[1], par[2]} == set<string>{tr[0], tr[1]};
+                    const string tu = byPlan ? tr[0] : "", tv = byPlan ? tr[1] : "";
+                    bool usable = byPlan && tu != tv && pts.count(tu) && pts.count(tv);
+                    for (const string& U : {tu, tv})
+                        if (usable && (unwritten.count(U) || pending.count(U) || U == s[0] || U == s[1] || U == s[2] || U == s[3])) usable = false;
+                    Pt X;
+                    if (usable) {
+                        X = {A[2].x + P(tv).x - P(tu).x, A[2].y + P(tv).y - P(tu).y};
+                        usable = centreOn ? isEqual(X, A[0]) || isEqual(X, A[1]) : !second && isEqual(X, A[0]);
+                    }
+                    if (usable) {
+                        flush(tu); flush(tv);
+                        g += "color 220 220 220\n" + lc;
+                        for (int i : {0, 1})
+                            if (i == 0 || second)
+                                g += "translate " + s[i] + " " + (isEqual(X, A[i]) ? tu + " " + tv : tv + " " + tu) + " " + s[2] + "\n";
+                        g += dl + "drawcircle " + s[2] + " " + s[3] + "\n";
+                        both(second);
+                        continue;
+                    }
                     g += "color 220 220 220\n" + lc + "circle c " + s[2] + " " + s[3] + "\n";
                     g += swp ? "intersec2 " + s[0] + " " + s[1] + " l c\n" : "intersec2 " + s[1] + " " + s[0] + " l c\n";
                     g += dl + "drawcircle c \n";
-                    add(s[0], A[0]); pts[s[1]] = A[1]; g += "% value2: " + d2s(A[1].x, 2) + "," + d2s(A[1].y, 2) + "\n\n";
+                    both(true);
                 } else if (f.p == INTER_C_C) {
                     Cr c1 = {A[2].x, A[2].y, dist(A[2], A[3])}, c2 = {A[4].x, A[4].y, dist(A[4], A[5])}; bool swp = coin();
                     if (swp) interCC(c1, c2, A[1], A[0]); else interCC(c1, c2, A[0], A[1]);
@@ -938,6 +1126,33 @@ struct Diagram {
                 } else throw runtime_error(f.p + " not supported");
             }
         }
+        g.s = uniqueObjectNames(g.s);
+    }
+    // a line or circle defined again under a name used before (l, _m1, c, ...), or a helper point or number (a name
+    // that starts with _) defined again, gets a new name (name_2, name_3, ...), and the commands after it use the
+    // new name: GCLC's provers do not handle a name defined twice
+    static string uniqueObjectNames(const string& text) {
+        static const set<string> lines = {"line", "perp", "parallel", "med", "bis", "circle"};
+        static const set<string> defining = {"line", "perp", "parallel", "med", "bis", "circle", "point", "towards", "translate",
+                                             "foot", "rotate", "sim", "symmetrical", "midpoint", "intersec", "intersec2",
+                                             "angle_o", "angle", "expression"};
+        map<string, int> defined; map<string, string> current;
+        istringstream in(text); string line, out;
+        while (getline(in, line)) {
+            if (line.empty() || line[0] == '%') { out += line + "\n"; continue; }
+            istringstream ws(line); vector<string> w; for (string x; ws >> x;) w.push_back(x);
+            size_t defs = w.size() > 1 && defining.count(w[0]) ? (w[0] == "intersec2" ? 2 : 1) : 0;
+            for (size_t i = defs ? 1 + defs : 0; i < w.size(); i++) if (current.count(w[i])) w[i] = current[w[i]];
+            for (size_t i = 1; i <= defs && i < w.size(); i++) {
+                if (!lines.count(w[0]) && w[i][0] != '_') continue;   // a point of the statement: never defined twice
+                int k = ++defined[w[i]];
+                string name = k == 1 ? w[i] : w[i] + "_" + to_string(k);
+                current[w[i]] = name; w[i] = name;
+            }
+            string r; for (size_t i = 0; i < w.size(); i++) r += (i ? " " : "") + w[i];
+            out += r + "\n";
+        }
+        return out;
     }
 
     void verify(const map<string, DF>& ndgs) {
@@ -1182,6 +1397,11 @@ string make(const string& conjName, const vector<string>& vars, const vector<For
         break;
     }
     Plan pl; Diagram D; int tried = 0, plans = 0, attempts = 0; bool ok = false;
+    D.statement.insert(vars.begin(), vars.end());
+    for (auto& f : goal)
+        if (f.p == FULL_ANGLE_EQ || f.p == FULL_ANGLE_VAL || f.p == CONG_ANGLES ||
+            (f.p == "=" && any_of(f.a.begin(), f.a.end(), [](const TermP& t) { return t && t->name.find("angle") != string::npos; })))
+            D.angleGoal = true;
     map<string, pair<int, int>> never;   // second pass: checked premises that never held (held, tested) over all plans
     try {
       for (int pass = 0; pass < 2 && !ok; pass++) {
