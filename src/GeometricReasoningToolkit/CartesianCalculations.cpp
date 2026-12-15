@@ -5,6 +5,7 @@
 #include <cmath>
 #include <stdexcept>
 #include "CartesianCalculations.h"
+#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
 
 using namespace std;
 
@@ -579,9 +580,10 @@ void printLine(const string& lineName, const Line& l)
 
 // the value of an angle constant deg_<n>, in degrees
 double angleConstant(const std::string& k) {
-    if (k.rfind("deg_", 0) != 0 || k.size() == 4 || k.find_first_not_of("0123456789", 4) != std::string::npos)
+    const size_t n = DEG_PREFIX.size();
+    if (k.rfind(DEG_PREFIX, 0) != 0 || k.size() == n || k.find_first_not_of("0123456789", n) != std::string::npos)
         throw std::runtime_error("not an angle constant: " + k);
-    return std::stod(k.substr(4));
+    return std::stod(k.substr(n));
 }
 
 // P = C + rot(B - A) by the given angle (counterclockwise)
@@ -603,10 +605,11 @@ double fullAngleDegrees(const Point& A, const Point& B, const Point& C, const Po
 
 // the value p/q of a ratio constant r_<p>_<q>
 double ratioConstant(const std::string& k) {
-    size_t u = k.find('_', 2);
-    if (k.rfind("r_", 0) != 0 || u == std::string::npos)
+    const size_t n = RATIO_PREFIX.size();
+    size_t u = k.find('_', n);
+    if (k.rfind(RATIO_PREFIX, 0) != 0 || u == std::string::npos)
         throw std::runtime_error("not a ratio constant: " + k);
-    std::string p = k.substr(2, u - 2), q = k.substr(u + 1);
+    std::string p = k.substr(n, u - n), q = k.substr(u + 1);
     if (p.empty() || q.empty() || p.find_first_not_of("0123456789") != std::string::npos
         || q.find_first_not_of("0123456789") != std::string::npos || std::stod(q) == 0)
         throw std::runtime_error("not a ratio constant: " + k);

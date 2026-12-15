@@ -38,18 +38,18 @@ symmetry('midpoint', [0,2,1]).
 % between(A,B,C): B between A and C, the endpoints swapped; 2 forms
 symmetry('between', [2,1,0]).
 
-% cong(A,B,C,D): |AB| = |CD|, each segment reversed, the segments swapped; 8 forms
-symmetry('cong', [1,0,2,3]).
-symmetry('cong', [0,1,3,2]).
-symmetry('cong', [2,3,0,1]).
+% congruent(A,B,C,D): |AB| = |CD|, each segment reversed, the segments swapped; 8 forms
+symmetry('congruent', [1,0,2,3]).
+symmetry('congruent', [0,1,3,2]).
+symmetry('congruent', [2,3,0,1]).
 
 % congruent_angles(A,B,C,D,E,F): unsigned angle ABC = DEF, each angle reversed, the angles swapped; 8 forms
 symmetry('congruent_angles', [2,1,0,3,4,5]).
 symmetry('congruent_angles', [0,1,2,5,4,3]).
 symmetry('congruent_angles', [3,4,5,0,1,2]).
 
-% right_angle(A,B,C): the right angle at B, A and C swapped; 2 forms
-symmetry('right_angle', [2,1,0]).
+% rightAngle(A,B,C): the right angle at B, A and C swapped; 2 forms
+symmetry('rightAngle', [2,1,0]).
 
 % perpendicular_at(O,A,B,C,D): AB and CD perpendicular at O, each line reversed, the lines swapped; 8 forms
 symmetry('perpendicular_at', [0,2,1,3,4]).

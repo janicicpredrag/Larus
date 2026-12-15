@@ -59,14 +59,14 @@ fof(perp14, axiom, ![A0,A1,A2,A3,A4] : ((perpendicular(A0,A1,A2,A3) & A0!=A1 & A
 fof(foot1, axiom, ![A0,A1,A2,A3] : ((foot(A0,A1,A2,A3) & A0 != A1 & A2 != A3 ) => (perpendicular_at(A0,A0,A1,A2,A3)))).
 fof(foot2, axiom, ![A0,A1,A2] : ((foot(A0,A0,A1,A2) & A1 != A2 ) => (on_line(A0,A1,A2)))).
 
-% --- cong rules ------------------------------------------------
-fof(cong1, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
-fof(cong2, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A3,A0,A1)))).
-fof(cong3, axiom, ![A0,A1,A2] : ((cong(A0,A1,A2,A1) ) => (on_circle(A0,A1,A2)))).
+% --- congruent rules ------------------------------------------------
+fof(cong1, axiom, ![A0,A1,A3] : ((congruent(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
+fof(cong2, axiom, ![A0,A1,A3] : ((congruent(A0,A1,A0,A3) ) => (on_circle(A3,A0,A1)))).
+fof(cong3, axiom, ![A0,A1,A2] : ((congruent(A0,A1,A2,A1) ) => (on_circle(A0,A1,A2)))).
 
-fof(cong4, axiom, ![A0,A1,A2,A3] : ((cong(A0,A1,A2,A3) ) => (cong(A1,A0,A2,A3)))).
-fof(cong5, axiom, ![A0,A1,A2,A3] : ((cong(A0,A1,A2,A3) ) => (cong(A2,A3,A0,A1)))).
-fof(cong4, axiom, ![A0,A1,A2,A3] : ((cong(A0,A1,A2,A3) ) => (cong(A2,A3,A0,A1)))).
+fof(cong4, axiom, ![A0,A1,A2,A3] : ((congruent(A0,A1,A2,A3) ) => (congruent(A1,A0,A2,A3)))).
+fof(cong5, axiom, ![A0,A1,A2,A3] : ((congruent(A0,A1,A2,A3) ) => (congruent(A2,A3,A0,A1)))).
+fof(cong4, axiom, ![A0,A1,A2,A3] : ((congruent(A0,A1,A2,A3) ) => (congruent(A2,A3,A0,A1)))).
 
 % --- midpoint rules ------------------------------------------------
 fof(midpoint1, axiom, ![M,A,B] : ((symmetric(B,A,M)) => (midpoint(M,A,B)))).
@@ -81,31 +81,31 @@ fof(midpoint8, axiom, ![A1,B1,C1,M,A2,B2,C2] : ((on_line(B1,A1,C1) & midpoint(M,
     => (A2!=C2 & collinear(B1,M,B2) & on_line(B2,A2,C2)))).
 
 % --- centers rules ------------------------------------------------
-fof(circumcenter, axiom, ![A,B,C,O] : ((circumcenter(O,A,B,C)) => (cong(O,A,O,B) & cong(O,A,O,C)))).
+fof(circumcenter, axiom, ![A,B,C,O] : ((circumcenter(O,A,B,C)) => (congruent(O,A,O,B) & congruent(O,A,O,C)))).
 fof(orth, axiom, ![A,B,C,H] : ((orthocenter(H,A,B,C)) => (perpendicular(A,H,B,C) & perpendicular(B,H,A,C)))).
 
 
-fof(midpoint1a, axiom, ![O,A,B,C] : ((cong(O,A,O,B) & cong(O,A,O,C)) => cong(O,B,O,C))).
+fof(midpoint1a, axiom, ![O,A,B,C] : ((congruent(O,A,O,B) & congruent(O,A,O,C)) => congruent(O,B,O,C))).
 
-fof(midpoint10a, axiom, ![O,X,A,B] : ((cong(O,A,O,B) & cong(X,A,X,B) & O!=X & A!=B ) => perpendicular(O,X,A,B))).
+fof(midpoint10a, axiom, ![O,X,A,B] : ((congruent(O,A,O,B) & congruent(X,A,X,B) & O!=X & A!=B ) => perpendicular(O,X,A,B))).
 
-fof(midpoint10b, axiom, ![O,M,A,B] : ((cong(O,A,O,B) & midpoint(M,A,B) & M!=O) => perpendicular(O,M,A,B))).
-fof(midpoint10c, axiom, ![O,M,A,B] : ((cong(O,A,O,B) & midpoint(M,A,B) & M!=O) => perpendicular(O,M,M,B))).
-fof(midpoint10d, axiom, ![O,A,B] : ((cong(O,A,O,B) => on_circle(A,O,B)))).
-fof(midpoint10e, axiom, ![O,A,B] : ((on_circle(A,O,B) => cong(O,A,O,B)))).
-fof(midpoint10f, axiom, ![M,A,B] : ((midpoint(M,B,A)) => (cong(A,M,B,M)))).
+fof(midpoint10b, axiom, ![O,M,A,B] : ((congruent(O,A,O,B) & midpoint(M,A,B) & M!=O) => perpendicular(O,M,A,B))).
+fof(midpoint10c, axiom, ![O,M,A,B] : ((congruent(O,A,O,B) & midpoint(M,A,B) & M!=O) => perpendicular(O,M,M,B))).
+fof(midpoint10d, axiom, ![O,A,B] : ((congruent(O,A,O,B) => on_circle(A,O,B)))).
+fof(midpoint10e, axiom, ![O,A,B] : ((on_circle(A,O,B) => congruent(O,A,O,B)))).
+fof(midpoint10f, axiom, ![M,A,B] : ((midpoint(M,B,A)) => (congruent(A,M,B,M)))).
 
 fof(midpoint3, axiom, ![M,A,B] : ((midpoint(M,B,A)) => (collinear(M,A,B)))).
 
 fof(midpoint1a, axiom, ![O,M,B,C] : ((perpendicular(O,M,B,C) & collinear(M,B,C) & M!=B) => perpendicular(O,M,M,B))).
 
 
-fof(midpoint1a, axiom, ![O,M,A,B] : ((perpendicular(O,M,M,B) & midpoint(M,A,B) & M!=O) => cong(O,A,O,B))).
+fof(midpoint1a, axiom, ![O,M,A,B] : ((perpendicular(O,M,M,B) & midpoint(M,A,B) & M!=O) => congruent(O,A,O,B))).
 fof(inter_c_l1, axiom, ![X,A0,A1,A2,A4,A5] : ((intersection_circle_line(X,A0,A1,A2,A4,A5) => collinear(X,A4,A5)))).
-fof(inter_c_l1, axiom, ![X,A1,A2,A4,A5] : ((intersection_circle_line(X,A1,A1,A2,A4,A5) => cong(X,A1,A1,A2)))). 
+fof(inter_c_l1, axiom, ![X,A1,A2,A4,A5] : ((intersection_circle_line(X,A1,A1,A2,A4,A5) => congruent(X,A1,A1,A2)))). 
 
 fof(perp6, axiom, ![A,B,C,F] : (((F = fun_random_on_perpendicular_from(A, B, C)) & midpoint(A,B,C)) 
-        => ( cong(F,B,F,C)))).
+        => ( congruent(F,B,F,C)))).
 
 
 fof(d_neq, axiom, (! [A,B] : ((nnneqnative(A,B)) => ((nnneqnative(B,A)))))).

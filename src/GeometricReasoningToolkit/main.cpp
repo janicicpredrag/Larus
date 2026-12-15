@@ -59,40 +59,40 @@ static string TermWords(const string& t) {   // full_angle(A,B,C,D) -> \angle[AB
 static string FactWords(const Fact& f) {
     const string p = f.GetName(); const vector<string> x = FactArgs(f);
     auto m = [](const string& s) { return "$" + s + "$"; };
-    if (p == "collinear" && x.size() == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are collinear";
+    if (p == COLLINEAR && x.size() == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are collinear";
     if (isNotColl(p) && x.size() == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are not collinear";
-    if (p == "not_collinear4" && x.size() == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " are not all collinear";
+    if (p == NEG_COLL4 && x.size() == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " are not all collinear";
     if (isNotEq(p) && x.size() == 2) return m(x[0] + " \\neq " + x[1]);
-    if (p == "cong" && x.size() == 4) return m(x[0] + x[1] + " = " + x[2] + x[3]);
-    if (p == "perpendicular" && x.size() == 4) return m(x[0] + x[1] + " \\perp " + x[2] + x[3]);
-    if (p == "parallel" && x.size() == 4) return m(x[0] + x[1] + " \\parallel " + x[2] + x[3]);
-    if (p == "not_parallel" && x.size() == 4) return m(x[0] + x[1] + " \\nparallel " + x[2] + x[3]);
-    if (p == "not_perpendicular" && x.size() == 4) return m(x[0] + x[1]) + " is not perpendicular to " + m(x[2] + x[3]);
-    if (p == "midpoint" && x.size() == 3) return m(x[0]) + " is the midpoint of " + m(x[1] + x[2]);
-    if (p == "foot" && x.size() == 4) return m(x[0]) + " is the foot of the perpendicular from " + m(x[1]) + " to " + m(x[2] + x[3]);
-    if (p == "circumcenter" && x.size() == 4) return m(x[0]) + " is the circumcenter of " + m(x[1] + x[2] + x[3]);
-    if (p == "concyclic" && x.size() == 4) return m(x[0]) + " lies on the circle through " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]);
+    if (p == CONG && x.size() == 4) return m(x[0] + x[1] + " = " + x[2] + x[3]);
+    if (p == PERP && x.size() == 4) return m(x[0] + x[1] + " \\perp " + x[2] + x[3]);
+    if (p == PARALLEL && x.size() == 4) return m(x[0] + x[1] + " \\parallel " + x[2] + x[3]);
+    if (p == NEG_PARALLEL && x.size() == 4) return m(x[0] + x[1] + " \\nparallel " + x[2] + x[3]);
+    if (p == NEG_PERP && x.size() == 4) return m(x[0] + x[1]) + " is not perpendicular to " + m(x[2] + x[3]);
+    if (p == MIDPOINT && x.size() == 3) return m(x[0]) + " is the midpoint of " + m(x[1] + x[2]);
+    if (p == FOOT && x.size() == 4) return m(x[0]) + " is the foot of the perpendicular from " + m(x[1]) + " to " + m(x[2] + x[3]);
+    if (p == CIRCUMCENTER && x.size() == 4) return m(x[0]) + " is the circumcenter of " + m(x[1] + x[2] + x[3]);
+    if (p == CONCYCLIC && x.size() == 4) return m(x[0]) + " lies on the circle through " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]);
     if (p == SAME_ORIENTATION && x.size() == 6) return m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " have the same orientation";
     if (p == SAME_ANGLE_TYPE && x.size() == 6) return "the angles " + m(x[1] + x[0] + x[2]) + " and " + m(x[4] + x[3] + x[5]) + " are both acute, both right or both obtuse";
     if (p == SAME_BETWEENNESS && x.size() == 6) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]) + " exactly when " + m(x[4]) + " lies between " + m(x[3]) + " and " + m(x[5]);
-    if (p == "between" && x.size() == 3) return m(x[1]) + " lies strictly between " + m(x[0]) + " and " + m(x[2]);
-    if (p == "between_non_strict" && x.size() == 3) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]);
-    if (p == "between_4" && x.size() == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " lie on a line in this order";
-    if (p == "congruent_triangles" && x.size() == 6) return "triangles " + m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " are congruent";
-    if (p == "isosceles" && x.size() == 3) return m(x[0] + x[1] + " = " + x[1] + x[2]);
-    if (p == "triangle" && x.size() == 3) return m(x[0] + x[1] + x[2]) + " is a triangle";
-    if (p == "parallelogram" && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a parallelogram";
-    if (p == "rectangle" && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a rectangle";
-    if (p == "square" && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a square";
-    if (p == "opposite_sides" && x.size() == 4) return m(x[2]) + " and " + m(x[3]) + " lie on opposite sides of " + m(x[0] + x[1]);
-    if (p == "same_side" && x.size() == 4) return m(x[2]) + " and " + m(x[3]) + " lie on the same side of " + m(x[0] + x[1]);
+    if (p == BETWEEN && x.size() == 3) return m(x[1]) + " lies strictly between " + m(x[0]) + " and " + m(x[2]);
+    if (p == BETWEEN_NON_STRICT && x.size() == 3) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]);
+    if (p == BETWEEN_4 && x.size() == 4) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]) + " lie on a line in this order";
+    if (p == CONGRUENT_TRIANGLES && x.size() == 6) return "triangles " + m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " are congruent";
+    if (p == ISOSCELES && x.size() == 3) return m(x[0] + x[1] + " = " + x[1] + x[2]);
+    if (p == TRIANGLE && x.size() == 3) return m(x[0] + x[1] + x[2]) + " is a triangle";
+    if (p == PARALLELOGRAM && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a parallelogram";
+    if (p == RECTANGLE && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a rectangle";
+    if (p == SQUARE && x.size() == 4) return m(x[0] + x[1] + x[2] + x[3]) + " is a square";
+    if (p == ON_OPP_SIDES && x.size() == 4) return m(x[2]) + " and " + m(x[3]) + " lie on opposite sides of " + m(x[0] + x[1]);
+    if (p == ON_SAME_SIDE && x.size() == 4) return m(x[2]) + " and " + m(x[3]) + " lie on the same side of " + m(x[0] + x[1]);
     if (p == EQ_NATIVE_NAME && x.size() == 2) return m(TermWords(x[0]) + " = " + TermWords(x[1]));
     ostringstream os; os << f; string s = os.str(); s = regex_replace(s, regex("_"), "\\_");
     return "\\texttt{" + s + "}";
 }
 
 static bool IsNDGWords(const string& p) {
-    return isNotEq(p) || isNotColl(p) || p == "not_collinear4" || p == "not_parallel" || p == "not_perpendicular";
+    return isNotEq(p) || isNotColl(p) || p == NEG_COLL4 || p == NEG_PARALLEL || p == NEG_PERP;
 }
 
 static void StoreStatement(const string& fileName, const CLFormula& original) {

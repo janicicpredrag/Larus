@@ -27,10 +27,10 @@ inline bool isCheckOnly(const string& name) {
 // numeric constants deg_<n> (angles) and r_<p>_<q> (ratios): not points, always known
 inline bool isNumericConstant(const string& s) {
     auto digits = [](const string& t) { return !t.empty() && t.find_first_not_of("0123456789") == string::npos; };
-    if (s.rfind("deg_", 0) == 0) return digits(s.substr(4));
-    if (s.rfind("r_", 0) != 0) return false;
-    size_t u = s.find('_', 2);
-    return u != string::npos && digits(s.substr(2, u - 2)) && digits(s.substr(u + 1));
+    if (s.rfind(DEG_PREFIX, 0) == 0) return digits(s.substr(DEG_PREFIX.size()));
+    if (s.rfind(RATIO_PREFIX, 0) != 0) return false;
+    const size_t n = RATIO_PREFIX.size(), u = s.find('_', n);
+    return u != string::npos && digits(s.substr(n, u - n)) && digits(s.substr(u + 1));
 }
 inline bool isNegNDG(const string& name) {
     return isNotEq(name) || isNotColl(name) || isNotPerp(name) || isNegParallel(name) || isCheckOnly(name);
