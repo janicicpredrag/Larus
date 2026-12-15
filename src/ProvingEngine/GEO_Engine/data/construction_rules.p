@@ -37,9 +37,9 @@ fof(perp5, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_rand
                                                                    
 %*******************************************************************************
 % --- Right angle rules ---
-fof(right_angle1, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_midpoint(A0,A2) & A0 != A2) =>
+fof(right_angle1, axiom, ![A0,A1,A2,O] : ((rightAngle(A0,A1,A2) & O = fun_midpoint(A0,A2) & A0 != A2) =>
     (on_circle(A1,O,A0) ))).
-fof(right_angle2, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A2) & A1!=O) =>
+fof(right_angle2, axiom, ![A0,A1,A2,O] : ((rightAngle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A2) & A1!=O) =>
     (on_line(A0,A1,O) ))).
 % right_angle3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
@@ -53,17 +53,17 @@ fof(parallel1, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_rando
 % parallel4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
-% --- cong rules ---
+% --- congruent rules ---
 
-fof(cong1, axiom, ![A0,A1,A3,M,P] : ((cong(A0,A1,A0,A3) & M = fun_midpoint(A1,A3) & P = fun_random_on_segment_bisector(A1,A3))
+fof(cong1, axiom, ![A0,A1,A3,M,P] : ((congruent(A0,A1,A0,A3) & M = fun_midpoint(A1,A3) & P = fun_random_on_segment_bisector(A1,A3))
     => (on_line(A0,M,P)))).
 % cong2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong4: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(cong5, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
+fof(cong5, axiom, ![A0,A1,A3] : ((congruent(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
 % cong6: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong7: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(cong8, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A2,A3,A1)) => (on_circle(A0,A1,T) ))).
+fof(cong8, axiom, ![A0,A1,A2,A3,T] : ((congruent(A0,A1,A2,A3) & T = fun_translate(A2,A3,A1)) => (on_circle(A0,A1,T) ))).
 % cong9: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong10: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong11: removed 2026-12-06 (a form of another rule, see symmetries.p)
@@ -76,7 +76,7 @@ fof(cong_angles1, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3
     => (on_circle(A1,O,A0) ))).
 % cong_angles2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles3, axiom, ![A0,A1,A2,A4,O] : ((congruent_angles(A0,A1,A2,A0,A4,A2) 
-    & O = fun_center_of_arc_angle(A0,A2,A0,A4,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & same_side(A0,A2,A1,A4)) 
+    & O = fun_center_of_arc_angle(A0,A2,A0,A4,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & sameSide(A0,A2,A1,A4)) 
     => (on_circle(A1,O,A0) ))).
 % cong_angles4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles5, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 

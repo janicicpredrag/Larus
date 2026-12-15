@@ -13,18 +13,18 @@ const std::map<std::string, std::string> &RuleFiles() {
 % --- Triangle and quadrilateral definitions ---
 
 fof(triangle1, axiom, ![A,B,C] : ((triangle(A,B,C) ) =>  ~collinear(A,B,C))).
-fof(isosceles1, axiom, ![A,B,C] : ((isosceles(A,B,C) ) => (~collinear(A,B,C) & cong(A,B,B,C)))).
+fof(isosceles1, axiom, ![A,B,C] : ((isosceles(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
 fof(quadrilateral1, axiom, ![A,B,C,D] : ((quadrilateral(A,B,C,D) ) => (~collinear(A,B,C) & ~collinear(B,C,D) &
-    ~collinear(C,D,A) & ~collinear(D,A,B) & opposite_sides(A,C,B,D) & opposite_sides(B,D,A,C)))). 
+    ~collinear(C,D,A) & ~collinear(D,A,B) & oppositeSides(A,C,B,D) & oppositeSides(B,D,A,C)))). 
 fof(parallelogram1, axiom, ![A,B,C,D] : ((parallelogram(A,B,C,D) ) => (
     ~collinear(A,B,C) & parallel(A,B,C,D) & parallel(A,D,B,C)))).
 fof(rectangle1, axiom, ![A,B,C,D] : ((rectangle(A,B,C,D) ) => (
     ~collinear(A,B,C) & perpendicular(A,B,B,C) & parallelogram(A,B,C,D)))).
 fof(square1, axiom, ![A,B,C,D] : ((square(A,B,C,D)) => (
-    ~collinear(A,B,D) & cong(A,B,B,C) & perpendicular(A,B,B,C) & parallelogram(A,B,C,D)))).
+    ~collinear(A,B,D) & congruent(A,B,B,C) & perpendicular(A,B,B,C) & parallelogram(A,B,C,D)))).
 
 fof(symmetric, axiom, ![M,A,B] : ((symmetric(B,A,M)) => (midpoint(M,A,B)))).
-fof(circumcenter, axiom, ![A,B,C,O] : ((circumcenter(O,A,B,C)) => (cong(O,A,O,B) & cong(O,A,O,C)))).
+fof(circumcenter, axiom, ![A,B,C,O] : ((circumcenter(O,A,B,C)) => (congruent(O,A,O,B) & congruent(O,A,O,C)))).
 fof(orthocenter, axiom, ![A,B,C,H] : ((orthocenter(H,A,B,C)) => (perpendicular(A,H,B,C) & perpendicular(B,H,A,C)))).
 
 
@@ -71,14 +71,14 @@ fof(foot2, axiom, ![A0,A1,A2] : ((foot(A0,A0,A1,A2) & A1 != A2 ) => (on_line(A0,
 %-------------------------------------------------------------------------------
 % --- ADGlib premises ---
 % concyclic(X,A,B,C): X lies on the circle through A, B, C; the centre O becomes an auxiliary point
-fof(concyclic1, axiom, ![X,A,B,C,O] : ((concyclic(X,A,B,C)) => (circumcenter(O,A,B,C) & cong(O,X,O,A)))).
-% signed_ratio(A,B,C,D) = one (2026-12-05): B - A = D - C, i.e. ABDC is a parallelogram (A, B, C not collinear)
-fof(signed_ratio_one, axiom, ![A,B,C,D] : ((signed_ratio(A,B,C,D) = one) => (parallel(A,B,C,D) & parallel(A,C,B,D)))).
+fof(concyclic1, axiom, ![X,A,B,C,O] : ((concyclic(X,A,B,C)) => (circumcenter(O,A,B,C) & congruent(O,X,O,A)))).
+% signedRatio(A,B,C,D) = one (2026-12-05): B - A = D - C, i.e. ABDC is a parallelogram (A, B, C not collinear)
+fof(signed_ratio_one, axiom, ![A,B,C,D] : ((signedRatio(A,B,C,D) = one) => (parallel(A,B,C,D) & parallel(A,C,B,D)))).
 % 2026-12-06: full-angle equations are matched in all their equivalent forms (symmetries.p), so each rule
 % below is written in one form only; the first rule that matches some form is applied
 % equal base angles: the apex is on the perpendicular bisector (X not on PQ)
 fof(full_angle_isosceles, axiom, ![P,Q,X] : ((full_angle(P,X,P,Q) = full_angle(Q,P,Q,X)) =>
-    (cong(X,P,X,Q) & full_angle_eq(P,X,P,Q,Q,P,Q,X)))).
+    (congruent(X,P,X,Q) & full_angle_eq(P,X,P,Q,Q,P,Q,X)))).
 % inscribed angles over the same chord PQ: X, P, Q, R are concyclic
 fof(full_angle_inscribed, axiom, ![P,Q,R,X] : ((full_angle(X,P,X,Q) = full_angle(R,P,R,Q)) =>
     (concyclic(X,P,Q,R) & full_angle_eq(X,P,X,Q,R,P,R,Q)))).
@@ -128,9 +128,9 @@ fof(perp5, axiom, ![A0,A1,A2,A3,O] : ((perpendicular(A0,A1,A2,A3) & O = fun_rand
                                                                    
 %*******************************************************************************
 % --- Right angle rules ---
-fof(right_angle1, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_midpoint(A0,A2) & A0 != A2) =>
+fof(right_angle1, axiom, ![A0,A1,A2,O] : ((rightAngle(A0,A1,A2) & O = fun_midpoint(A0,A2) & A0 != A2) =>
     (on_circle(A1,O,A0) ))).
-fof(right_angle2, axiom, ![A0,A1,A2,O] : ((right_angle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A2) & A1!=O) =>
+fof(right_angle2, axiom, ![A0,A1,A2,O] : ((rightAngle(A0,A1,A2) & O = fun_random_on_perpendicular_from(A1,A1,A2) & A1!=O) =>
     (on_line(A0,A1,O) ))).
 % right_angle3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
@@ -144,17 +144,17 @@ fof(parallel1, axiom, ![A0,A1,A2,A3,O] : ((parallel(A0,A1,A2,A3) & O = fun_rando
 % parallel4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 %*******************************************************************************
-% --- cong rules ---
+% --- congruent rules ---
 
-fof(cong1, axiom, ![A0,A1,A3,M,P] : ((cong(A0,A1,A0,A3) & M = fun_midpoint(A1,A3) & P = fun_random_on_segment_bisector(A1,A3))
+fof(cong1, axiom, ![A0,A1,A3,M,P] : ((congruent(A0,A1,A0,A3) & M = fun_midpoint(A1,A3) & P = fun_random_on_segment_bisector(A1,A3))
     => (on_line(A0,M,P)))).
 % cong2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong3: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong4: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(cong5, axiom, ![A0,A1,A3] : ((cong(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
+fof(cong5, axiom, ![A0,A1,A3] : ((congruent(A0,A1,A0,A3) ) => (on_circle(A1,A0,A3)))).
 % cong6: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong7: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(cong8, axiom, ![A0,A1,A2,A3,T] : ((cong(A0,A1,A2,A3) & T = fun_translate(A2,A3,A1)) => (on_circle(A0,A1,T) ))).
+fof(cong8, axiom, ![A0,A1,A2,A3,T] : ((congruent(A0,A1,A2,A3) & T = fun_translate(A2,A3,A1)) => (on_circle(A0,A1,T) ))).
 % cong9: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong10: removed 2026-12-06 (a form of another rule, see symmetries.p)
 % cong11: removed 2026-12-06 (a form of another rule, see symmetries.p)
@@ -167,7 +167,7 @@ fof(cong_angles1, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3
     => (on_circle(A1,O,A0) ))).
 % cong_angles2: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles3, axiom, ![A0,A1,A2,A4,O] : ((congruent_angles(A0,A1,A2,A0,A4,A2) 
-    & O = fun_center_of_arc_angle(A0,A2,A0,A4,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & same_side(A0,A2,A1,A4)) 
+    & O = fun_center_of_arc_angle(A0,A2,A0,A4,A2) & A0!=A1 & A2!=A1 & A2!=A4 & A0!=A4 & sameSide(A0,A2,A1,A4)) 
     => (on_circle(A1,O,A0) ))).
 % cong_angles4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 fof(cong_angles5, axiom, ![A0,A1,A2,A3,A4,A5,O] : ((congruent_angles(A0,A1,A2,A3,A4,A5) 
@@ -259,18 +259,18 @@ symmetry('midpoint', [0,2,1]).
 % between(A,B,C): B between A and C, the endpoints swapped; 2 forms
 symmetry('between', [2,1,0]).
 
-% cong(A,B,C,D): |AB| = |CD|, each segment reversed, the segments swapped; 8 forms
-symmetry('cong', [1,0,2,3]).
-symmetry('cong', [0,1,3,2]).
-symmetry('cong', [2,3,0,1]).
+% congruent(A,B,C,D): |AB| = |CD|, each segment reversed, the segments swapped; 8 forms
+symmetry('congruent', [1,0,2,3]).
+symmetry('congruent', [0,1,3,2]).
+symmetry('congruent', [2,3,0,1]).
 
 % congruent_angles(A,B,C,D,E,F): unsigned angle ABC = DEF, each angle reversed, the angles swapped; 8 forms
 symmetry('congruent_angles', [2,1,0,3,4,5]).
 symmetry('congruent_angles', [0,1,2,5,4,3]).
 symmetry('congruent_angles', [3,4,5,0,1,2]).
 
-% right_angle(A,B,C): the right angle at B, A and C swapped; 2 forms
-symmetry('right_angle', [2,1,0]).
+% rightAngle(A,B,C): the right angle at B, A and C swapped; 2 forms
+symmetry('rightAngle', [2,1,0]).
 
 % perpendicular_at(O,A,B,C,D): AB and CD perpendicular at O, each line reversed, the lines swapped; 8 forms
 symmetry('perpendicular_at', [0,2,1,3,4]).

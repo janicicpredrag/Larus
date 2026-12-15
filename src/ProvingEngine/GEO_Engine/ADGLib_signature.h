@@ -12,7 +12,7 @@ inline constexpr string_view BETWEEN4      = "between4";
 inline constexpr string_view BETWEEN_4     = "between_4";            // an older name of between4
 inline constexpr string_view BETWEEN_NON_STRICT = "between_non_strict";
 inline constexpr string_view BETWEEN_STRICT4 = "between_strict4";
-inline constexpr string_view CONG          = "cong";
+inline constexpr string_view CONG          = "congruent";
 inline constexpr string_view CONG_ANGLES   = "congruent_angles";
 inline constexpr string_view MIDPOINT      = "midpoint";
 inline constexpr string_view SYMMETRIC     = "symmetric";
@@ -20,7 +20,7 @@ inline constexpr string_view FOOT          = "foot";
 inline constexpr string_view PERP          = "perpendicular";
 inline constexpr string_view PERP_AT       = "perpendicular_at";
 inline constexpr string_view PARALLEL      = "parallel";
-inline constexpr string_view RIGHT_ANGLE   = "right_angle";
+inline constexpr string_view RIGHT_ANGLE   = "rightAngle";
 inline constexpr string_view TRIANGLE      = "triangle";
 inline constexpr string_view ISOSCELES     = "isosceles";
 inline constexpr string_view QUADRILATERAL = "quadrilateral";
@@ -34,8 +34,8 @@ inline constexpr string_view BARYCENTER    = "barycenter";
 inline constexpr string_view N_POINT       = "n_point";
 inline constexpr string_view ANGLE_BISECTOR_FOOT = "angle_bisector_foot";
 
-inline constexpr string_view ON_OPP_SIDES  = "opposite_sides";
-inline constexpr string_view ON_SAME_SIDE  = "same_side";
+inline constexpr string_view ON_OPP_SIDES  = "oppositeSides";
+inline constexpr string_view ON_SAME_SIDE  = "sameSide";
 inline constexpr string_view ON_SAME_POINT_SIDE = "same_point_side";
 inline constexpr string_view NOT_EQ        = "nneqnative"; // TODO: to avoid =
 inline constexpr string_view NOT_COLL      = "nnncollinear";
@@ -70,9 +70,9 @@ inline constexpr string_view HARMONIC      = "harmonic";
 inline constexpr string_view SIMILAR_TRIANGLES            = "similar_triangles";
 inline constexpr string_view SIMILAR_TRIANGLES_DIRECTLY   = "similar_triangles_directly";
 inline constexpr string_view SIMILAR_TRIANGLES_OPPOSITELY = "similar_triangles_oppositely";
-inline constexpr string_view CONGRUENT_TRIANGLES            = "congruent_triangles";
-inline constexpr string_view CONGRUENT_TRIANGLES_DIRECTLY   = "congruent_triangles_directly";
-inline constexpr string_view CONGRUENT_TRIANGLES_OPPOSITELY = "congruent_triangles_oppositely";
+inline constexpr string_view CONGRUENT_TRIANGLES            = "congruentTriangles";
+inline constexpr string_view CONGRUENT_TRIANGLES_DIRECTLY   = "congruentTrianglesDirectly";
+inline constexpr string_view CONGRUENT_TRIANGLES_OPPOSITELY = "congruentTrianglesOppositely";
 inline constexpr string_view NEG_BETWEEN   = "not_between";
 inline constexpr string_view NONZERO       = "nonzero";
 // the prefix of the ADGlib names of negative predicates (not_equal, not_collinear, ...)
@@ -91,8 +91,8 @@ inline constexpr string_view TIMES         = "times";
 inline constexpr string_view RECIPROCAL    = "reciprocal";
 inline constexpr string_view VEC           = "vec";
 inline constexpr string_view VPLUS         = "vplus";
-inline constexpr string_view SIGNED_RATIO  = "signed_ratio";
-inline constexpr string_view SIGNED_AREA   = "signed_area";
+inline constexpr string_view SIGNED_RATIO  = "signedRatio";
+inline constexpr string_view SIGNED_AREA   = "signedAreaTriangle";
 inline constexpr string_view ONE           = "one";
 inline constexpr string_view ZERO          = "zero";
 inline constexpr string_view DEG_90        = "deg_90";
@@ -143,12 +143,12 @@ inline constexpr string_view FUN_RATIO2_m3         = "fun_ratio2_m3";
 
 // the ADGlib signature: the predicate and function symbols of ADGlib.ax and ADGlib_definitions.ax
 inline constexpr string_view ADGLIB_SYMBOLS[] = {
-  "between", "between_4", "circumcenter", "collinear", "concyclic", "cong", "congruent_triangles",
-  "congruent_triangles_directly", "congruent_triangles_oppositely", "direction", "foot", "full_angle",
+  "between", "between_4", "circumcenter", "collinear", "concyclic", "congruent", "congruentTriangles",
+  "congruentTrianglesDirectly", "congruentTrianglesOppositely", "direction", "foot", "full_angle",
   "full_angle_lines", "harmonic", "inverse", "isosceles", "length", "midpoint", "negate", "nonzero", "not_between",
   "not_collinear", "not_collinear4", "not_equal", "not_opposite_sides", "not_parallel", "not_perpendicular",
-  "opposite_sides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
-  "rectangle", "right_angle", "same_betweenness", "same_orientation", "same_side", "signed_area", "signed_ratio",
+  "oppositeSides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
+  "rectangle", "rightAngle", "same_betweenness", "same_orientation", "sameSide", "signedAreaTriangle", "signedRatio",
   "similar_triangles", "similar_triangles_directly", "similar_triangles_oppositely", "square", "times", "triangle",
   "vec", "vplus"
 };
