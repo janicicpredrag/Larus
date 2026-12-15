@@ -5,7 +5,7 @@
 %-------------------------------------------------------------------------------
 % --- Triangle and quadrilateral definitions ---
 
-fof(triangle1, axiom, ![A,B,C] : ((triangle(A,B,C) ) =>  ~collinear(A,B,C))).
+fof(triangle1, axiom, ![A,B,C] : ((triangleNdg(A,B,C) ) =>  ~collinear(A,B,C))).
 fof(isosceles1, axiom, ![A,B,C] : ((isosceles(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
 fof(quadrilateral1, axiom, ![A,B,C,D] : ((quadrilateral(A,B,C,D) ) => (~collinear(A,B,C) & ~collinear(B,C,D) &
     ~collinear(C,D,A) & ~collinear(D,A,B) & oppositeSides(A,C,B,D) & oppositeSides(B,D,A,C)))). 

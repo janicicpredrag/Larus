@@ -21,7 +21,7 @@ inline constexpr string_view PERP          = "perpendicular";
 inline constexpr string_view PERP_AT       = "perpendicular_at";
 inline constexpr string_view PARALLEL      = "parallel";
 inline constexpr string_view RIGHT_ANGLE   = "rightAngle";
-inline constexpr string_view TRIANGLE      = "triangle";
+inline constexpr string_view TRIANGLE      = "triangleNdg";
 inline constexpr string_view ISOSCELES     = "isosceles";
 inline constexpr string_view QUADRILATERAL = "quadrilateral";
 inline constexpr string_view PARALLELOGRAM = "parallelogram";
@@ -67,9 +67,9 @@ inline constexpr string_view SAME_BETWEENNESS = "same_betweenness";
 // further ADGlib predicates (for the condensed proofs, in words)
 inline constexpr string_view CONCYCLIC     = "concyclic";
 inline constexpr string_view HARMONIC      = "harmonic";
-inline constexpr string_view SIMILAR_TRIANGLES            = "similar_triangles";
-inline constexpr string_view SIMILAR_TRIANGLES_DIRECTLY   = "similar_triangles_directly";
-inline constexpr string_view SIMILAR_TRIANGLES_OPPOSITELY = "similar_triangles_oppositely";
+inline constexpr string_view SIMILAR_TRIANGLES            = "similarTriangles";
+inline constexpr string_view SIMILAR_TRIANGLES_DIRECTLY   = "similarTrianglesDirectly";
+inline constexpr string_view SIMILAR_TRIANGLES_OPPOSITELY = "similarTrianglesOppositely";
 inline constexpr string_view CONGRUENT_TRIANGLES            = "congruentTriangles";
 inline constexpr string_view CONGRUENT_TRIANGLES_DIRECTLY   = "congruentTrianglesDirectly";
 inline constexpr string_view CONGRUENT_TRIANGLES_OPPOSITELY = "congruentTrianglesOppositely";
@@ -149,7 +149,7 @@ inline constexpr string_view ADGLIB_SYMBOLS[] = {
   "not_collinear", "not_collinear4", "not_equal", "not_opposite_sides", "not_parallel", "not_perpendicular",
   "oppositeSides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
   "rectangle", "rightAngle", "same_betweenness", "same_orientation", "sameSide", "signedAreaTriangle", "signedRatio",
-  "similar_triangles", "similar_triangles_directly", "similar_triangles_oppositely", "square", "times", "triangle",
+  "similarTriangles", "similarTrianglesDirectly", "similarTrianglesOppositely", "square", "times", "triangleNdg",
   "vec", "vplus"
 };
 
