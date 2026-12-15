@@ -33,12 +33,21 @@ void ProofExport2LaTeX::modifyWitnessName(string w) {
 string ProofExport2LaTeX::beautify(string w) {
   if (mWitnesses.find(w) != mWitnesses.end())
     return (mWitnesses.find(w)->second);
-  if (mGeometric && mPointConstants.count(w)) {   // p_a -> A
-    string s = mPointConstants.find(w)->second.substr(2);
-    for (char &c : s) c = (char)toupper((unsigned char)c);
-    return s;
+  if (mPointConstants.empty())
+    return w;
+  // the points' constants, also inside terms: each identifier that is a point's constant -> the point (c39 -> p_a)
+  string r, id;
+  auto flush = [&]() {
+    auto it = mPointConstants.find(id);
+    r += it != mPointConstants.end() ? it->second : id;
+    id.clear();
+  };
+  for (char c : w) {
+    if (isalnum((unsigned char)c) || c == '_') id += c;
+    else { flush(); r += c; }
   }
-  return w;
+  flush();
+  return r;
 }
 
 // ---------------------------------------------------------------------------------
@@ -84,37 +93,14 @@ void ProofExport2LaTeX::OutputCLFormula(ofstream &outfile, const CLFormula &cl,
 
 // ---------------------------------------------------------------------------------
 
-// a value of an instantiation: in geometric notation for an ADGlib conjecture
+// a value of an instantiation
 string ProofExport2LaTeX::InstantiationValue(const string &v) {
-  if (mGeometric) {
-    string w = GeoTermWords(v, GeometricConstants());
-    if (!w.empty()) return w;
-  }
   return latexize(SMT2Bracketed(beautify(v)));
 }
 
 // ---------------------------------------------------------------------------------
 
-map<string, string> ProofExport2LaTeX::GeometricConstants() {   // the theorem's constants and the witnesses as points
-  map<string, string> constants = mPointConstants;
-  for (auto &w : mWitnesses) {
-    string p = "p_";
-    for (char c : w.second) p += (char)tolower((unsigned char)c);
-    constants[w.first] = p;
-  }
-  return constants;
-}
-
-// ---------------------------------------------------------------------------------
-
 void ProofExport2LaTeX::OutputFact(ofstream &outfile, const Fact &f) {
-  if (mGeometric) {   // in words, as in the condensed proof, but faithful
-    string s = GeoFactWords(f, GeometricConstants());
-    if (!s.empty()) {
-      outfile << "\\mbox{" << s << "}";
-      return;
-    }
-  }
   if (f.GetName() == sBOT)
     outfile << "\\bot";
   else if (f.GetName() == sTOP)

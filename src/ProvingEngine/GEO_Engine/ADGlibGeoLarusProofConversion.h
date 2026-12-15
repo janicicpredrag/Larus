@@ -29,11 +29,7 @@ std::string GeoProofToCLProof(Theory &T, const std::vector<Fact> &premises, cons
 // linear proofs only; returns "" or the reason
 std::string CLProofToGeoProof(Theory &T, const CLProof &proof, adglibgeoprover::Proof &gp);
 
-// the complete proof of an ADGlib conjecture in geometric notation: the constants of the theorem's instantiation as
-// its points (c39 -> p_a); a fact in words, as in the condensed proof but faithful ("" if it cannot be converted)
+// the complete proof of an ADGlib conjecture: the constants of the theorem's instantiation as its points (c39 -> p_a)
 std::map<std::string, std::string> GeoPointConstants(const CLProof &proof);
-std::string GeoFactWords(const Fact &f, const std::map<std::string, std::string> &constants);
-// a compound term in SMT syntax (as in Larus's instantiations) in geometric notation ("" for an atom or if it cannot be parsed)
-std::string GeoTermWords(const std::string &smt, const std::map<std::string, std::string> &constants);
 
 #endif // GEOLARUSPROOFCONVERSION_H

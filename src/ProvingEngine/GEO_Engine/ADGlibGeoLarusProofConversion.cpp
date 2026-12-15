@@ -888,43 +888,6 @@ map<string, string> GeoPointConstants(const CLProof &proof) {
 
 // ---------------------------------------------------------------------------------------
 
-string GeoTermWords(const string &smt, const map<string, string> &constants) {
-  vector<string> tok;   // as in ConvTerm
-  string cur;
-  for (char c : smt) {
-    if (c == '(' || c == ')' || c == ' ') {
-      if (!cur.empty()) tok.push_back(cur);
-      cur.clear();
-      if (c != ' ') tok.push_back(string(1, c));
-    } else
-      cur += c;
-  }
-  if (!cur.empty()) tok.push_back(cur);
-  if (tok.size() < 2) return "";
-  size_t i = 0;
-  PT t = ParseTerm(tok, i, constants);
-  if (i != tok.size() || t.atom) return "";
-  bool saved = adglibgeoprover::latex::FAITHFUL;
-  adglibgeoprover::latex::FAITHFUL = true;
-  string w = adglibgeoprover::latex::term(t);
-  adglibgeoprover::latex::FAITHFUL = saved;
-  return w;
-}
-
-// ---------------------------------------------------------------------------------------
-
-string GeoFactWords(const Fact &f, const map<string, string> &constants) {
-  Fc g;
-  if (!ConvFact(f, constants, g)) return "";
-  bool saved = adglibgeoprover::latex::FAITHFUL;
-  adglibgeoprover::latex::FAITHFUL = true;
-  string w = adglibgeoprover::latex::words(g);
-  adglibgeoprover::latex::FAITHFUL = saved;
-  return w;
-}
-
-// ---------------------------------------------------------------------------------------
-
 string CLProofToGeoProof(Theory &T, const CLProof &proof, Proof &gp) {
   const CLProofEnd *end = proof.GetProofEnd();
   if (dynamic_cast<const CaseSplit *>(end) || dynamic_cast<const ByNegIntro *>(end) || proof.GetByRefutation())

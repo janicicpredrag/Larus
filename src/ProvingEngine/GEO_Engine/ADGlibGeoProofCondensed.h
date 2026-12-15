@@ -22,7 +22,6 @@ namespace latex {
 
 // the condensed proof in words
 extern map<string, int> ORDER;   // the order of the points (as in the premises): AB rather than BA
-extern bool FAITHFUL;            // the points in their order, full_angle as \angle[AB,CD] (complete proofs)
 string pt(const PT& a);          // the constants p_x and the variables A, B, X1, ... are points ("" if not a point)
 string term(const PT& t);
 string words(const Fc& f);       // a fact in words, as in the statement

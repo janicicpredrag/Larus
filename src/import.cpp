@@ -477,7 +477,7 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
       ex.SetCondensed(condensedLaTeX);
       ex.SetIllustrations(illustrations);
       if (params.mbADGlib && params.number_of_abducts == 0)
-        ex.SetGeometric(GeoPointConstants(proof));
+        ex.SetPointConstants(GeoPointConstants(proof));
       string sFileName(OUTPUT_FOLDER + "PROOF" + fileName + to_string(nbAbducts) + ".tex");
       ex.ToFile(T, proof, sFileName, params);
 

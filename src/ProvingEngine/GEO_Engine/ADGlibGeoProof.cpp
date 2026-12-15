@@ -104,9 +104,9 @@ string formula(const FormP& f, bool top) {   // an axiom
     if (f->kind == "ex") { string q; for (auto& v : f->vars) q += "\\exists " + v + " \\; "; return q + "( " + formula(f->sub[0], false) + " )"; }
     if (f->kind == "imp") return formula(f->sub[0], false) + " \\Rightarrow " + formula(f->sub[1], false);
     if (f->kind == "and" || f->kind == "or") { string s; for (size_t i = 0; i < f->sub.size(); i++) s += (i ? (f->kind == "and" ? "\\wedge " : " \\vee ") : "") + formula(f->sub[i], false); return s; }
-    if (f->kind == "eq") return term(f->args[0], term) + " = " + term(f->args[1], term) + (top ? "\\;" : "");
+    if (f->kind == "eq") return esc(term(f->args[0], term) + " = " + term(f->args[1], term)) + (top ? "\\;" : "");
     if (f->kind == "atom" && f->pred == "not__eq" && f->args.size() == 2)   // negations as in the input
-        return term(f->args[0], term) + " \\neq " + term(f->args[1], term) + (top ? "\\;" : "");
+        return esc(term(f->args[0], term)) + " \\neq " + esc(term(f->args[1], term)) + (top ? "\\;" : "");
     if (f->kind == "atom" && f->pred.compare(0, 5, "not__") == 0) {
         auto g = make_shared<Formula>(*f); g->pred = f->pred.substr(5); return "\\neg " + formula(g, top); }
     if (f->kind == "atom") { string s = f->pred + "("; for (size_t i = 0; i < f->args.size(); i++) s += (i ? ", " : "") + term(f->args[i], term);

@@ -1277,7 +1277,7 @@ string ProofBuilder::fmt(int n, const string& sep) { string s = nodes[n].f; if (
 // ---------------------------------------------------------------------------------------
 
 string ProofBuilder::stmt(const Lit& L) {
-    if (L.eq) return fmt(L.a[0]) + " = " + fmt(L.a[1]);
+    if (L.eq) return esc(fmt(L.a[0]) + " = " + fmt(L.a[1]));
     if (L.p == "$false") return "\\bot";
     string s = L.p + "("; for (size_t i = 0; i < L.a.size(); i++) s += (i ? ", " : "") + fmt(L.a[i]); return esc(s + ")"); }
 
@@ -1424,7 +1424,7 @@ void ProofBuilder::subAxiom(const string& name, const string& f, int n, int i, b
     EQ_GIVEN.builtin.insert(name);
     string q, a1, a2; for (int j = 0; j < n; j++) { q += "\\forall " + letter(j) + " \\; "; a1 += (j ? ", " : "") + letter(j); a2 += (j ? ", " : "") + (j == i ? string("X") : letter(j)); }
     q += "\\forall X \\; ";
-    string body = fun ? "( " + letter(i) + " = X \\Rightarrow " + f + "(" + a1 + ") = " + f + "(" + a2 + ")\\;)"
+    string body = fun ? "( " + letter(i) + " = X \\Rightarrow " + esc(f + "(" + a1 + ") = " + f + "(" + a2 + ")") + "\\;)"
                       : "( " + letter(i) + " = X\\wedge " + esc(f + "(" + a1 + ")") + " \\Rightarrow " + esc(f + "(" + a2 + ")") + "\\;)";
     useAxiom(name, q + body); }
 

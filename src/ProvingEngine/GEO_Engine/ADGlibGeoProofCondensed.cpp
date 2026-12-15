@@ -27,30 +27,29 @@ namespace latex {
 
 // ---- the notation of the condensed proof (in words)
 map<string, int> ORDER;   // the order of the points (as in the premises): AB rather than BA
-bool FAITHFUL = false;     // the points in their order (no AB = BA), full_angle as \angle[AB,CD]: for complete proofs
 
 // ---------------------------------------------------------------------------------------
 
 // a point name as shown: the digits at its end as a subscript (G2 as G_{2}, P137 as P_{137}), so that names written
 // one after the other (P_{2}G_{2}, a segment) are not ambiguous
-static string shown(const string& s) {
+static string shown(const string& s) {   // P1 as P_{1}; an underscore as \_ (TPTP variables may have them: X_A)
     size_t k = s.size();
     while (k > 0 && isdigit((unsigned char)s[k - 1])) k--;
-    return k == 0 || k == s.size() ? s : s.substr(0, k) + "_{" + s.substr(k) + "}";
+    string name = replaceAll(s.substr(0, k), "_", "\\_");
+    return k == 0 || k == s.size() ? name + s.substr(k) : name + "_{" + s.substr(k) + "}";
 }
 
 string pt(const PT& a) {   // the constants p_x and the variables A, B, X1, ... are points ("" if not a point), as shown
     if (!a.atom) return "";
     const string& s = a.s;
     if (s.size() > 2 && s.compare(0, 2, "p_") == 0 && all_of(s.begin() + 2, s.end(), isW)) { string u = s.substr(2); for (auto& c : u) c = (char)toupper((unsigned char)c); return shown(u); }
-    if (!s.empty() && isupper((unsigned char)s[0]) && all_of(s.begin(), s.end(), [](char c) { return isupper((unsigned char)c) || isdigit((unsigned char)c); })) return shown(s);
+    if (!s.empty() && isupper((unsigned char)s[0]) && all_of(s.begin(), s.end(), [](char c) { return isupper((unsigned char)c) || isdigit((unsigned char)c) || c == '_'; })) return shown(s);
     return "";
 }
 
 // ---------------------------------------------------------------------------------------
 
 static string canon(vector<string> ps) {
-    if (FAITHFUL) { string r; for (auto& p : ps) r += p; return r; }
     sort(ps.begin(), ps.end(), [](const string& x, const string& y) {
         int a = ORDER.count(x) ? ORDER[x] : 99, b = ORDER.count(y) ? ORDER[y] : 99; return a != b ? a < b : x < y; });
     string r; for (auto& p : ps) r += p; return r;
@@ -79,7 +78,6 @@ string term(const PT& t) {
     auto A = [&](size_t i) { return i < a.size() ? term(a[i]) : string(); };
     if ((f == DIRECTION || f == LENGTH) && allPts(a)) { vector<string> ps; for (auto& x : a) ps.push_back(pt(x)); return canon(ps); }
     if (f == FULL_ANGLE_LINES) return "\\angle(" + A(0) + "," + A(1) + ")";
-    if (f == FULL_ANGLE && a.size() == 4 && FAITHFUL && allPts(a)) return "\\angle[" + pt(a[0]) + pt(a[1]) + "," + pt(a[2]) + pt(a[3]) + "]";
     if (f == FULL_ANGLE && a.size() == 4) return "\\angle(" + term(ptApp(string(DIRECTION), {a[0], a[1]})) + "," + term(ptApp(string(DIRECTION), {a[2], a[3]})) + ")";
     if (f == PLUS) return A(0) + " + " + A(1);
     if (f == INVERSE || f == NEGATE) {
@@ -114,7 +112,7 @@ string words(const Fc& f) {   // a fact in words, as in the statement
     vector<string> x; for (auto& t : f.a) x.push_back(term(t));
     auto m = [](const string& s) { return "$" + s + "$"; };
     auto cat = [&](size_t i, size_t j) { string r; for (size_t k = i; k < j; k++) r += x[k]; return r; };
-    auto sortedCat = [&](size_t i) { vector<string> v(x.begin() + i, x.end()); if (!FAITHFUL) sort(v.begin(), v.end()); string r; for (auto& s : v) r += s; return r; };
+    auto sortedCat = [&](size_t i) { vector<string> v(x.begin() + i, x.end()); sort(v.begin(), v.end()); string r; for (auto& s : v) r += s; return r; };
     const string& p = f.p; size_t n = x.size();
     if (p == COLLINEAR && n == 3) return m(x[0]) + ", " + m(x[1]) + ", " + m(x[2]) + " are collinear";
     if (p == CONG && n == 4) return m(x[0] + x[1] + " = " + x[2] + x[3]);

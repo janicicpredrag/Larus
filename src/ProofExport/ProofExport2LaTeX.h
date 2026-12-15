@@ -11,8 +11,8 @@ public:
   void SetCondensed(const CondensedLaTeX &latex) { mCondensed = latex; }
   // the statement in words and the figure of the premises (after the theorem), the proof illustration (at the end)
   void SetIllustrations(const Illustrations &illustrations) { mIllustrations = illustrations; }
-  // an ADGlib conjecture: the facts of the complete proof in geometric notation, the constants of the theorem as its points
-  void SetGeometric(const map<string, string> &pointConstants) { mGeometric = true; mPointConstants = pointConstants; }
+  // an ADGlib conjecture: the constants of the theorem as its points (c39 -> p_a); the facts keep their full names
+  void SetPointConstants(const map<string, string> &pointConstants) { mPointConstants = pointConstants; }
 
 private:
   void OutputFact(ofstream &outfile, const Fact &f);
@@ -38,14 +38,12 @@ private:
   void modifyWitnessName(string w);
   string beautify(string w);
   string InstantiationValue(const string &v);
-  map<string, string> GeometricConstants();
   map<string, string> mWitnesses;
   set<string> mSymbolsTaken;
   string mFileName;
   CondensedLaTeX mCondensed;
   Illustrations mIllustrations;
   bool mOldIllustration = false;   // -gclcp: Larus's illustration of the proof
-  bool mGeometric = false;
   map<string, string> mPointConstants;   // c39 -> p_a
 };
 
