@@ -282,7 +282,7 @@ static bool readSymmetries(const string& file) {
 
 // ---------------------------------------------------------------------------------------
 
-// the kind of a fact: its name, or for an equation the function symbols of the sides ('full_angle=_')
+// the kind of a fact: its name, or for an equation the function symbols of the sides ('fullAngle=_')
 static string symKind(const DF& f, vector<string>& pts, vector<pair<string, unsigned>>& shape) {
     for (auto& t : f.a) {
         if (cmp(t)) {
@@ -1191,15 +1191,15 @@ struct Diagram {
             } else if (p == SAME_BETWEENNESS) {
                 double d1 = (A[0].x - A[1].x) * (A[2].x - A[1].x) + (A[0].y - A[1].y) * (A[2].y - A[1].y);
                 double d2 = (A[3].x - A[4].x) * (A[5].x - A[4].x) + (A[3].y - A[4].y) * (A[5].y - A[4].y);
-                if (!(d1 * d2 > 0)) throw runtime_error("same_betweenness not met");
+                if (!(d1 * d2 > 0)) throw runtime_error("sameBetweenness not met");
             } else if (p == SAME_ORIENTATION) {
                 double s1 = (A[1].x - A[0].x) * (A[2].y - A[0].y) - (A[1].y - A[0].y) * (A[2].x - A[0].x);
                 double s2 = (A[4].x - A[3].x) * (A[5].y - A[3].y) - (A[4].y - A[3].y) * (A[5].x - A[3].x);
-                if (!(s1 * s2 > 0)) throw runtime_error("same_orientation not met");
+                if (!(s1 * s2 > 0)) throw runtime_error("sameOrientation not met");
             } else if (p == SAME_ANGLE_TYPE) {
                 double d1 = (A[1].x - A[0].x) * (A[2].x - A[0].x) + (A[1].y - A[0].y) * (A[2].y - A[0].y);
                 double d2 = (A[4].x - A[3].x) * (A[5].x - A[3].x) + (A[4].y - A[3].y) * (A[5].y - A[3].y);
-                if (!(d1 * d2 > 0)) throw runtime_error("same_angle_type not met");
+                if (!(d1 * d2 > 0)) throw runtime_error("sameAngleType not met");
             } else if (p == CONG_ANGLES) {
                 if (fabs(cosA(A[0], A[1], A[2]) - cosA(A[3], A[4], A[5])) >= EPS) throw runtime_error("congruent angles not met");
             } else if (p == NEG_COLL4) {
@@ -1314,7 +1314,7 @@ struct Diagram {
 
 static string termWords(const string& t) {
     smatch m;
-    if (regex_match(t, m, regex(R"(full_angle\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))"))) return "\\angle[" + m[1].str() + m[2].str() + "," + m[3].str() + m[4].str() + "]";
+    if (regex_match(t, m, regex(R"(fullAngle\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))"))) return "\\angle[" + m[1].str() + m[2].str() + "," + m[3].str() + m[4].str() + "]";
     if (regex_match(t, m, regex(R"(deg_(\d+))"))) return m[1].str() + "^\\circ";
     if (regex_match(t, m, regex(R"(ratio\(\s*length\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*,\s*length\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\))")))
         return "\\frac{" + m[1].str() + m[2].str() + "}{" + m[3].str() + m[4].str() + "}";

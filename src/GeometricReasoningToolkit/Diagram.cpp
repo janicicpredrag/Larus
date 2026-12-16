@@ -488,20 +488,20 @@ bool Diagram::VerifyConditions(const set<Fact> &ndgs) {
             double d1 = (A[0].x-A[1].x)*(A[2].x-A[1].x) + (A[0].y-A[1].y)*(A[2].y-A[1].y);
             double d2 = (A[3].x-A[4].x)*(A[5].x-A[4].x) + (A[3].y-A[4].y)*(A[5].y-A[4].y);
             if (!(d1*d2 > 0))
-                throw runtime_error("same_betweenness not met!");
+                throw runtime_error("sameBetweenness not met!");
 
         } else if (it->GetName() == SAME_ORIENTATION) {
             double s1 = (A[1].x-A[0].x)*(A[2].y-A[0].y) - (A[1].y-A[0].y)*(A[2].x-A[0].x);
             double s2 = (A[4].x-A[3].x)*(A[5].y-A[3].y) - (A[4].y-A[3].y)*(A[5].x-A[3].x);
             if (!(s1*s2 > 0))
-                throw runtime_error("same_orientation not met!");
+                throw runtime_error("sameOrientation not met!");
 
         } else if (it->GetName() == SAME_ANGLE_TYPE) {
             // angles YXZ and VUW (vertex first) both acute, both right or both obtuse: same sign of the dot products
             double d1 = (A[1].x-A[0].x)*(A[2].x-A[0].x) + (A[1].y-A[0].y)*(A[2].y-A[0].y);
             double d2 = (A[4].x-A[3].x)*(A[5].x-A[3].x) + (A[4].y-A[3].y)*(A[5].y-A[3].y);
             if (!(d1*d2 > 0))
-                throw runtime_error("same_angle_type not met!");
+                throw runtime_error("sameAngleType not met!");
 
         } else if (it->GetName() == CONG_ANGLES) {   // 2026-12-06: unsigned angles A0A1A2 and A3A4A5 equal
             if (!areEqAngles(A[0], A[1], A[2], A[3], A[4], A[5]))

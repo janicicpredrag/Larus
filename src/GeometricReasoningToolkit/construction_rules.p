@@ -126,10 +126,10 @@ fof(midpoint11f, axiom, ![A1,B1,C1,M,A2,B2,C2] : ((on_line(B1,A1,C1) & midpoint(
     & A2 = fun_symmetric(A1,M) & C2 = fun_symmetric(C1,M) & A1 != C1) 
     => (collinear(B1,M,B2) & on_line(B2,A2,C2)))).
 
-% full_angle(A,B,C,D) = K with an angle constant K (deg_<n>): the missing point lies on a line at the angle K
-fof(angle_value1, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction(A,B,C,K)) => (on_line(D,C,X) & full_angle_val(A,B,C,D,K)))).
+% fullAngle(A,B,C,D) = K with an angle constant K (deg_<n>): the missing point lies on a line at the angle K
+fof(angle_value1, axiom, ![A,B,C,D,K,X] : ((fullAngle(A,B,C,D) = K & X = fun_rotate_direction(A,B,C,K)) => (on_line(D,C,X) & full_angle_val(A,B,C,D,K)))).
 % angle_value2: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(angle_value3, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,A,K)) => (on_line(B,A,X) & full_angle_val(A,B,C,D,K)))).
+fof(angle_value3, axiom, ![A,B,C,D,K,X] : ((fullAngle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,A,K)) => (on_line(B,A,X) & full_angle_val(A,B,C,D,K)))).
 % angle_value4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 % ratio(length(A,B),length(C,D)) = K with a ratio constant K (r_<p>_<q>): the missing point lies on a circle

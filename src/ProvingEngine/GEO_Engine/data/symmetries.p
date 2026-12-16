@@ -4,19 +4,19 @@
 % is applied, so a fact gives one result. The points of a fact are numbered from 0 in their order, inside
 % terms too; a permutation [p0,p1,...] puts point p_i of the fact at position i.
 
-% full_angle(A,B,C,D) = full_angle(E,F,G,H): directed angles (mod 180) between the lines AB, CD, EF, GH,
+% fullAngle(A,B,C,D) = fullAngle(E,F,G,H): directed angles (mod 180) between the lines AB, CD, EF, GH,
 % i.e. theta(AB) + theta(GH) = theta(CD) + theta(EF); 128 equivalent forms
-symmetry('full_angle=full_angle', [1,0,2,3,4,5,6,7]).   % line AB as BA
-symmetry('full_angle=full_angle', [0,1,3,2,4,5,6,7]).   % line CD as DC
-symmetry('full_angle=full_angle', [0,1,2,3,5,4,6,7]).   % line EF as FE
-symmetry('full_angle=full_angle', [0,1,2,3,4,5,7,6]).   % line GH as HG
-symmetry('full_angle=full_angle', [6,7,2,3,4,5,0,1]).   % AB and GH exchanged
-symmetry('full_angle=full_angle', [0,1,4,5,2,3,6,7]).   % CD and EF exchanged
-symmetry('full_angle=full_angle', [2,3,0,1,6,7,4,5]).   % angle(CD,AB) = angle(GH,EF)
+symmetry('fullAngle=fullAngle', [1,0,2,3,4,5,6,7]).   % line AB as BA
+symmetry('fullAngle=fullAngle', [0,1,3,2,4,5,6,7]).   % line CD as DC
+symmetry('fullAngle=fullAngle', [0,1,2,3,5,4,6,7]).   % line EF as FE
+symmetry('fullAngle=fullAngle', [0,1,2,3,4,5,7,6]).   % line GH as HG
+symmetry('fullAngle=fullAngle', [6,7,2,3,4,5,0,1]).   % AB and GH exchanged
+symmetry('fullAngle=fullAngle', [0,1,4,5,2,3,6,7]).   % CD and EF exchanged
+symmetry('fullAngle=fullAngle', [2,3,0,1,6,7,4,5]).   % angle(CD,AB) = angle(GH,EF)
 
-% full_angle(A,B,C,D) = K with an angle constant K: the lines AB and CD as unordered pairs; 4 forms
-symmetry('full_angle=_', [1,0,2,3,4]).
-symmetry('full_angle=_', [0,1,3,2,4]).
+% fullAngle(A,B,C,D) = K with an angle constant K: the lines AB and CD as unordered pairs; 4 forms
+symmetry('fullAngle=_', [1,0,2,3,4]).
+symmetry('fullAngle=_', [0,1,3,2,4]).
 
 % perpendicular(A,B,C,D): the lines AB and CD; 8 forms
 symmetry('perpendicular', [1,0,2,3]).

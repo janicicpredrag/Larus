@@ -220,7 +220,7 @@ ProcessResult ConstructionPlan::TryProcessSingleInputConstraint() {
         string sConstant;
         for (size_t j = 0; j < currentFact.GetArity(); j++) {
             mGeometryTheory.AddConstant(currentFact.GetArg(j).ToTPTPString());
-            // also the points inside a compound argument (e.g. full_angle(A,B,A,D)), so that
+            // also the points inside a compound argument (e.g. fullAngle(A,B,A,D)), so that
             // a definition whose premise has terms with variables can bind them
             if (currentFact.GetArg(j).IsCompound())
                 for (const auto& c : currentFact.GetArg(j).TermNonCompoundArguments())
@@ -668,7 +668,7 @@ bool ConstructionPlan::ApplyRule(bool bDefs, RuleKind eRruleKind, STLFactsDataba
 // 2026-12-06: symmetries of facts
 
 // the kind of a fact for symmetries: its name, or for an equation the names of the two sides
-// ('full_angle=full_angle', 'full_angle=_' for a constant on the right); its points in order (inside terms too)
+// ('fullAngle=fullAngle', 'fullAngle=_' for a constant on the right); its points in order (inside terms too)
 static string symmetryKind(const Fact& f, vector<string>& points, vector<pair<string,unsigned>>& shape)
 {
     points.clear(); shape.clear();

@@ -25,7 +25,7 @@
 	   drawline A B
 	}
 
-	procedure draw_right_angle { A B C S } {
+	procedure draw_rightAngle { A B C S } {
 	   drawline A B
 	   drawline B C
 	}
@@ -55,7 +55,7 @@
 	procedure draw_nnncollinear { A B C S } {
 	}
 
-	procedure draw_opposite_sides { X Y A B S } {
+	procedure draw_oppositeSides { X Y A B S } {
            drawline X Y 
            drawsegment A B
 	}
@@ -65,7 +65,7 @@
            drawsegment A B
 	}
 
-	procedure draw_cong { A B C D S } {
+	procedure draw_congruent { A B C D S } {
 	   drawsegment A B
 	   drawsegment C D
 	}
@@ -74,7 +74,7 @@
 	   drawsegment A B
 	}
 
-	procedure draw_congruent_triangles { A B C D E F S } {
+	procedure draw_congruentTriangles { A B C D E F S } {
 	   drawsegment A B 
 	   drawsegment B C
 	   drawsegment C A    
@@ -83,7 +83,7 @@
 	   drawsegment F D
 	}
 
-	procedure draw_isosceles { A B C S } {
+	procedure draw_isoscelesStrict { A B C S } {
 	   drawsegment A B 
 	   drawsegment B C
 	   drawsegment C A    
@@ -115,7 +115,7 @@
 	}
 	procedure draw_not_perpendicular { A B C D S } {
 	}
-	procedure draw_same_orientation { A B C D E F S } {
+	procedure draw_sameOrientation { A B C D E F S } {
 	}
 	procedure draw_foot { X Y U Z S } {
 	   drawline U Z
@@ -128,7 +128,7 @@
 	}
 	procedure draw_nonzero { X S } {
 	}
-	procedure draw_similar_triangles_directly { A B C D E F S } {
+	procedure draw_similarTrianglesDirectly { A B C D E F S } {
 	   drawsegment A B
 	   drawsegment B C
 	   drawsegment C A
@@ -136,23 +136,23 @@
 	   drawsegment E F
 	   drawsegment F D
 	}
-	procedure draw_similar_triangles_oppositely { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_similarTrianglesOppositely { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_congruent_triangles_directly { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_congruentTrianglesDirectly { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_congruent_triangles_oppositely { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_congruentTrianglesOppositely { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_similar_triangles { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_similarTriangles { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_same_betweenness { A B C D E F S } {
+	procedure draw_sameBetweenness { A B C D E F S } {
 	   drawsegment A C
 	   drawsegment D F
 	}
-	procedure draw_between_non_strict { A B C S } {
+	procedure draw_betweenNonStrict { A B C S } {
 	   drawsegment A C
 	}
 	procedure draw_quadrilateral { A B C D S } {
@@ -167,7 +167,7 @@
 	procedure draw_rectangle { A B C D S } {
 	   call draw_parallelogram { A B C D S }
 	}
-	procedure draw_same_side { X Y A B S } {
+	procedure draw_sameSide { X Y A B S } {
 	   drawline X Y
 	}
 	procedure draw_not_opposite_sides { X Y A B S } {

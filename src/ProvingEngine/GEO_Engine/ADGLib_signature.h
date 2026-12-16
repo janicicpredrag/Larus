@@ -10,7 +10,7 @@ inline constexpr string_view BETWEEN       = "between";
 inline constexpr string_view BETWEEN_STRICT= "between_strict";
 inline constexpr string_view BETWEEN4      = "between4";
 inline constexpr string_view BETWEEN_4     = "between_4";            // an older name of between4
-inline constexpr string_view BETWEEN_NON_STRICT = "between_non_strict";
+inline constexpr string_view BETWEEN_NON_STRICT = "betweenNonStrict";
 inline constexpr string_view BETWEEN_STRICT4 = "between_strict4";
 inline constexpr string_view CONG          = "congruent";
 inline constexpr string_view CONG_ANGLES   = "congruent_angles";
@@ -22,7 +22,7 @@ inline constexpr string_view PERP_AT       = "perpendicular_at";
 inline constexpr string_view PARALLEL      = "parallel";
 inline constexpr string_view RIGHT_ANGLE   = "rightAngle";
 inline constexpr string_view TRIANGLE      = "triangleNdg";
-inline constexpr string_view ISOSCELES     = "isosceles";
+inline constexpr string_view ISOSCELES     = "isoscelesStrict";
 inline constexpr string_view QUADRILATERAL = "quadrilateral";
 inline constexpr string_view PARALLELOGRAM = "parallelogram";
 inline constexpr string_view RECTANGLE     = "rectangle";
@@ -48,7 +48,7 @@ inline constexpr string_view NEG_PERP      = "not_perpendicular";
 // an NDG-like condition, checked in the diagram (made by the definitions full_angle1/2 from full-angle equations)
 inline constexpr string_view FULL_ANGLE_EQ = "full_angle_eq";
 // full_angle_val(A,B,C,D,K): the full angle from line AB to line CD is the constant K (deg_<n>, n degrees, mod 180);
-// checked in the diagram (made by the construction rules angle_value1-4 from full_angle(A,B,C,D) = K)
+// checked in the diagram (made by the construction rules angle_value1-4 from fullAngle(A,B,C,D) = K)
 inline constexpr string_view FULL_ANGLE_VAL = "full_angle_val";
 // ratio_val(A,B,C,D,K): |AB| / |CD| is the constant K (r_<p>_<q>, p/q);
 // checked in the diagram (made by the construction rules ratio_value1-4 from ratio(length(A,B),length(C,D)) = K)
@@ -57,12 +57,12 @@ inline constexpr string_view RATIO_VAL     = "ratio_val";
 inline constexpr string_view NEG_PARALLEL  = "not_parallel";
 inline constexpr string_view NEG_COLL4     = "not_collinear4";
 // ADGlib orientation facts, checked in the diagram (not used for constructing)
-// same_orientation(A,B,C,D,E,F): triangles ABC and DEF have the same orientation
-// same_angle_type(X,Y,Z,U,V,W): angles YXZ and VUW are both acute, both right or both obtuse
-inline constexpr string_view SAME_ORIENTATION = "same_orientation";
-inline constexpr string_view SAME_ANGLE_TYPE  = "same_angle_type";
-// same_betweenness(A,B,C,D,E,F): B is strictly between A and C exactly when E is strictly between D and F
-inline constexpr string_view SAME_BETWEENNESS = "same_betweenness";
+// sameOrientation(A,B,C,D,E,F): triangles ABC and DEF have the same orientation
+// sameAngleType(X,Y,Z,U,V,W): angles YXZ and VUW are both acute, both right or both obtuse
+inline constexpr string_view SAME_ORIENTATION = "sameOrientation";
+inline constexpr string_view SAME_ANGLE_TYPE  = "sameAngleType";
+// sameBetweenness(A,B,C,D,E,F): B is strictly between A and C exactly when E is strictly between D and F
+inline constexpr string_view SAME_BETWEENNESS = "sameBetweenness";
 
 // further ADGlib predicates (for the condensed proofs, in words)
 inline constexpr string_view CONCYCLIC     = "concyclic";
@@ -81,8 +81,8 @@ inline constexpr string_view NEG_PREFIX    = "not_";
 // ADGlib function symbols and constants
 inline constexpr string_view DIRECTION     = "direction";
 inline constexpr string_view LENGTH        = "length";
-inline constexpr string_view FULL_ANGLE    = "full_angle";
-inline constexpr string_view FULL_ANGLE_LINES = "full_angle_lines";
+inline constexpr string_view FULL_ANGLE    = "fullAngle";
+inline constexpr string_view FULL_ANGLE_LINES = "fullAngleLines";
 inline constexpr string_view PLUS          = "plus";
 inline constexpr string_view INVERSE       = "inverse";
 inline constexpr string_view NEGATE        = "negate";
@@ -144,11 +144,11 @@ inline constexpr string_view FUN_RATIO2_m3         = "fun_ratio2_m3";
 // the ADGlib signature: the predicate and function symbols of ADGlib.ax and ADGlib_definitions.ax
 inline constexpr string_view ADGLIB_SYMBOLS[] = {
   "between", "between_4", "circumcenter", "collinear", "concyclic", "congruent", "congruentTriangles",
-  "congruentTrianglesDirectly", "congruentTrianglesOppositely", "direction", "foot", "full_angle",
-  "full_angle_lines", "harmonic", "inverse", "isosceles", "length", "midpoint", "negate", "nonzero", "not_between",
+  "congruentTrianglesDirectly", "congruentTrianglesOppositely", "direction", "foot", "fullAngle",
+  "fullAngleLines", "harmonic", "inverse", "isoscelesStrict", "length", "midpoint", "negate", "nonzero", "not_between",
   "not_collinear", "not_collinear4", "not_equal", "not_opposite_sides", "not_parallel", "not_perpendicular",
   "oppositeSides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
-  "rectangle", "rightAngle", "same_betweenness", "same_orientation", "sameSide", "signedAreaTriangle", "signedRatio",
+  "rectangle", "rightAngle", "sameBetweenness", "sameOrientation", "sameSide", "signedAreaTriangle", "signedRatio",
   "similarTriangles", "similarTrianglesDirectly", "similarTrianglesOppositely", "square", "times", "triangleNdg",
   "vec", "vplus"
 };

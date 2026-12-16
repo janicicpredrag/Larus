@@ -6,7 +6,7 @@
 % --- Triangle and quadrilateral definitions ---
 
 fof(triangle1, axiom, ![A,B,C] : ((triangleNdg(A,B,C) ) =>  ~collinear(A,B,C))).
-fof(isosceles1, axiom, ![A,B,C] : ((isosceles(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
+fof(isosceles1, axiom, ![A,B,C] : ((isoscelesStrict(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
 fof(quadrilateral1, axiom, ![A,B,C,D] : ((quadrilateral(A,B,C,D) ) => (~collinear(A,B,C) & ~collinear(B,C,D) &
     ~collinear(C,D,A) & ~collinear(D,A,B) & oppositeSides(A,C,B,D) & oppositeSides(B,D,A,C)))). 
 fof(parallelogram1, axiom, ![A,B,C,D] : ((parallelogram(A,B,C,D) ) => (
@@ -70,14 +70,14 @@ fof(signed_ratio_one, axiom, ![A,B,C,D] : ((signedRatio(A,B,C,D) = one) => (para
 % 2026-12-06: full-angle equations are matched in all their equivalent forms (symmetries.p), so each rule
 % below is written in one form only; the first rule that matches some form is applied
 % equal base angles: the apex is on the perpendicular bisector (X not on PQ)
-fof(full_angle_isosceles, axiom, ![P,Q,X] : ((full_angle(P,X,P,Q) = full_angle(Q,P,Q,X)) =>
+fof(full_angle_isosceles, axiom, ![P,Q,X] : ((fullAngle(P,X,P,Q) = fullAngle(Q,P,Q,X)) =>
     (congruent(X,P,X,Q) & full_angle_eq(P,X,P,Q,Q,P,Q,X)))).
 % inscribed angles over the same chord PQ: X, P, Q, R are concyclic
-fof(full_angle_inscribed, axiom, ![P,Q,R,X] : ((full_angle(X,P,X,Q) = full_angle(R,P,R,Q)) =>
+fof(full_angle_inscribed, axiom, ![P,Q,R,X] : ((fullAngle(X,P,X,Q) = fullAngle(R,P,R,Q)) =>
     (concyclic(X,P,Q,R) & full_angle_eq(X,P,X,Q,R,P,R,Q)))).
 % an equation of full angles (directed, modulo 180): in vertex form, equal (unsigned) angles for the construction;
 % in any form, the equation itself as full_angle_eq, a condition checked in the diagram (an NDG)
-fof(full_angle1, axiom, ![P,X,Y,Q,U,V] : ((full_angle(P,X,P,Y) = full_angle(Q,U,Q,V)) =>
+fof(full_angle1, axiom, ![P,X,Y,Q,U,V] : ((fullAngle(P,X,P,Y) = fullAngle(Q,U,Q,V)) =>
     (congruent_angles(X,P,Y,U,Q,V) & full_angle_eq(P,X,P,Y,Q,U,Q,V)))).
-fof(full_angle2, axiom, ![A,B,C,D,E,F,G,H] : ((full_angle(A,B,C,D) = full_angle(E,F,G,H)) =>
+fof(full_angle2, axiom, ![A,B,C,D,E,F,G,H] : ((fullAngle(A,B,C,D) = fullAngle(E,F,G,H)) =>
     (full_angle_eq(A,B,C,D,E,F,G,H)))).
