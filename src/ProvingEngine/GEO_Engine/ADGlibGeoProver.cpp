@@ -111,7 +111,7 @@ struct Rule {
     vector<int> varDepthSrc;
     vector<char> singleton;                                   // premise variables occurring once (existence checks)
     bool trigger = false;                                     // from a premise-free equation: premises are only triggers
-    int minCreateW = 0;                                       // the level from which the rule can fire (see postponement)
+    int minCreateW = 0;                                       // the level from which the rule can fireIfNew (see postponement)
     int axiom = -1;                                           // proofs: index into AXIOMS
     vector<pair<string, int>> vars;                           // proofs: axiom variable -> rule variable
     vector<pair<int, TermP>> abs;                             // proofs: abstracted term f(X1..Xn) -> rule variable
@@ -191,7 +191,7 @@ void conjuncts(const FormP& f, vector<FormP>& out) {
 // ---------------------------------------------------------------------------------------
 
 // variable renaming (premise equalities t1 = t2 merge their output variables)
-static void renameVar(Rule& r, int from, int to) {
+static void renameRuleVariable(Rule& r, int from, int to) {
     auto fix = [&](vector<Atom>& v) { for (auto& a : v) for (auto& x : a.a) if (x == from) x = to; };
     fix(r.prem); fix(r.create);
     for (auto& d : r.concl) { fix(d.atoms); for (auto& e : d.eqs) { if (e.first == from) e.first = to; if (e.second == from) e.second = to; }
@@ -274,57 +274,57 @@ static void addConclusion(Rule& r, map<string, int>& vmap, const FormP& c) {
 // is inside an identical copy of that term, all copies are replaced by one variable V and the premise
 // "V is some f(_,..,_)" is added. The rule then ranges over f-values (e.g. directions) instead of over argument
 // tuples (e.g. pairs of points on a line), with the same conclusions.
-static string sig(const TermP& t) {
+static string termShape(const TermP& t) {
     if (t->isVar || t->args.empty()) return t->name;
-    string s = t->name + "("; for (size_t i = 0; i < t->args.size(); i++) s += (i ? "," : "") + sig(t->args[i]); return s + ")";
+    string s = t->name + "("; for (size_t i = 0; i < t->args.size(); i++) s += (i ? "," : "") + termShape(t->args[i]); return s + ")";
 }
 
 // ---------------------------------------------------------------------------------------
 
-static void termOccs(const TermP& t, const string& parent, map<string, set<string>>& varParents, map<string, TermP>& cands) {
+static void collectTermOccurrences(const TermP& t, const string& parent, map<string, set<string>>& varParents, map<string, TermP>& cands) {
     if (t->isVar) { varParents[t->name].insert(parent); return; }
-    string s = sig(t);
+    string s = termShape(t);
     bool simple = !t->args.empty(); set<string> seen;
     for (auto& a : t->args) if (!a->isVar || !seen.insert(a->name).second) simple = false;
     if (simple) cands[s] = t;
-    for (auto& a : t->args) termOccs(a, s, varParents, cands);
+    for (auto& a : t->args) collectTermOccurrences(a, s, varParents, cands);
 }
 
 // ---------------------------------------------------------------------------------------
 
-static void formOccs(const FormP& f, map<string, set<string>>& vp, map<string, TermP>& c, set<string>& exv) {
+static void collectFormulaOccurrences(const FormP& f, map<string, set<string>>& vp, map<string, TermP>& c, set<string>& exv) {
     if (f->kind == "ex") exv.insert(f->vars.begin(), f->vars.end());
-    for (auto& a : f->args) termOccs(a, "", vp, c);
-    for (auto& g : f->sub) formOccs(g, vp, c, exv);
+    for (auto& a : f->args) collectTermOccurrences(a, "", vp, c);
+    for (auto& g : f->sub) collectFormulaOccurrences(g, vp, c, exv);
 }
 
 // ---------------------------------------------------------------------------------------
 
-static TermP rewriteTerm(const TermP& t, const map<string, string>& abs) {
+static TermP abstractTerm(const TermP& t, const map<string, string>& abs) {
     if (t->isVar) return t;
-    auto it = abs.find(sig(t));
+    auto it = abs.find(termShape(t));
     if (it != abs.end()) { auto v = make_shared<Term>(); v->name = it->second; v->isVar = true; return v; }
-    auto u = make_shared<Term>(*t); for (auto& a : u->args) a = rewriteTerm(a, abs); return u;
+    auto u = make_shared<Term>(*t); for (auto& a : u->args) a = abstractTerm(a, abs); return u;
 }
 
 // ---------------------------------------------------------------------------------------
 
-static FormP rewriteForm(const FormP& f, const map<string, string>& abs) {
+static FormP abstractFormula(const FormP& f, const map<string, string>& abs) {
     auto g = make_shared<Formula>(*f);
-    for (auto& a : g->args) a = rewriteTerm(a, abs);
-    for (auto& s : g->sub) s = rewriteForm(s, abs);
+    for (auto& a : g->args) a = abstractTerm(a, abs);
+    for (auto& s : g->sub) s = abstractFormula(s, abs);
     return g;
 }
 
-static bool addRule0(const string& name, const vector<FormP>& prem, const FormP& concl);
+static bool addNormalizedRule(const string& name, const vector<FormP>& prem, const FormP& concl);
 
 // ---------------------------------------------------------------------------------------
 
 static bool addRule(const string& name, const vector<FormP>& prem0, const FormP& concl0) {
     CUR_ABS.clear();
     map<string, set<string>> vp; map<string, TermP> candP, candAll; set<string> exv;
-    for (auto& p : prem0) formOccs(p, vp, candP, exv);
-    formOccs(concl0, vp, candAll, exv);
+    for (auto& p : prem0) collectFormulaOccurrences(p, vp, candP, exv);
+    collectFormulaOccurrences(concl0, vp, candAll, exv);
     map<string, string> abs; vector<FormP> prem;
     for (auto& [s, t] : candP) {
         bool ok = true;
@@ -334,21 +334,21 @@ static bool addRule(const string& name, const vector<FormP>& prem0, const FormP&
         string v = "_A" + to_string(abs.size()); abs[s] = v; CUR_ABS[v] = t;
         auto f = make_shared<Formula>(); f->kind = "exterm"; f->pred = v; f->args = {t}; prem.push_back(f);
     }
-    if (abs.empty()) return addRule0(name, prem0, concl0);
-    vector<FormP> p2; for (auto& p : prem0) p2.push_back(rewriteForm(p, abs));
+    if (abs.empty()) return addNormalizedRule(name, prem0, concl0);
+    vector<FormP> p2; for (auto& p : prem0) p2.push_back(abstractFormula(p, abs));
     p2.insert(p2.end(), prem.begin(), prem.end());
-    return addRule0(name, p2, rewriteForm(concl0, abs));
+    return addNormalizedRule(name, p2, abstractFormula(concl0, abs));
 }
 
 // ---------------------------------------------------------------------------------------
 
-static bool addRule0(const string& name, const vector<FormP>& prem, const FormP& concl) {
+static bool addNormalizedRule(const string& name, const vector<FormP>& prem, const FormP& concl) {
     Rule r; r.name = name; map<string, int> vmap; Flattener F(r, vmap);
     for (auto& p : prem) {
         if (p->kind == "true") continue;
         if (p->kind == "exterm") {   // the abstracted term exists: f(fresh..) = V
             int o = F.flat(p->args[0], r.prem); int v = F.var(p->pred);
-            if (o != v) renameVar(r, o, v);
+            if (o != v) renameRuleVariable(r, o, v);
             continue;
         }
         if (p->kind == "atom") {
@@ -356,7 +356,7 @@ static bool addRule0(const string& name, const vector<FormP>& prem, const FormP&
             r.prem.push_back({relId(p->pred, (int)p->args.size(), false), args});
         } else if (p->kind == "eq") {
             int x = F.flat(p->args[0], r.prem), y = F.flat(p->args[1], r.prem);
-            if (x != y) renameVar(r, y, x);
+            if (x != y) renameRuleVariable(r, y, x);
             for (auto& kv : vmap) if (kv.second == y) kv.second = x;
         } else { return false; }
     }
@@ -383,12 +383,12 @@ static bool addRule0(const string& name, const vector<FormP>& prem, const FormP&
 }
 
 // premise-free equation s = t: choose triggers
-static void addEquationAxiom0(const string& name, const TermP& s, const TermP& t);
+static void addEquationRules(const string& name, const TermP& s, const TermP& t);
 
 // ---------------------------------------------------------------------------------------
 
 static void addEquationAxiom(const string& name, const TermP& s, const TermP& t) {
-    ADDING_TRIGGER = true; addEquationAxiom0(name, s, t); ADDING_TRIGGER = false; }
+    ADDING_TRIGGER = true; addEquationRules(name, s, t); ADDING_TRIGGER = false; }
 
 // ---------------------------------------------------------------------------------------
 
@@ -423,7 +423,7 @@ static vector<vector<FormP>> equationTriggers(const TermP& s, const TermP& t, co
     return {{existsAtom(big)}};
 }
 
-static void addEquationAxiom0(const string& name, const TermP& s, const TermP& t) {
+static void addEquationRules(const string& name, const TermP& s, const TermP& t) {
     set<string> all; varsOf(s, all); varsOf(t, all);
     auto eqf = make_shared<Formula>(); eqf->kind = "eq"; eqf->args = {s, t};
     if (all.empty()) { addRule(name, {}, eqf); return; }
@@ -436,7 +436,7 @@ static void addEquationAxiom0(const string& name, const TermP& s, const TermP& t
 // A conditional equation P1 & .. & Pn => s = t whose premises do not connect the variables of the equation (as
 // nonzero(X) & nonzero(Y) => ...) would match every combination of their instances: it also gets the triggers of
 // s = t (a term of the equation exists). As the guarded equations, it makes no templates of the term creation
-// (buildTemplates): incomplete, as they are. Returns false if the rule was not added this way.
+// (buildPremiseTemplates): incomplete, as they are. Returns false if the rule was not added this way.
 static bool addConditionalEquation(const string& name, const vector<FormP>& prem, const FormP& c) {
     if (c->kind != "eq" || prem.empty()) return false;
     set<string> all; varsOf(c->args[0], all); varsOf(c->args[1], all);
@@ -763,7 +763,7 @@ static uint64_t FIRE_EXTRA = 0;   // added to the label of the next firings (the
 
 // ---------------------------------------------------------------------------------------
 
-static uint64_t premLab(State& S, const Rule& R, const vector<int>& b) {
+static uint64_t premisesLabel(State& S, const Rule& R, const vector<int>& b) {
     if (!S.anyLab) return 0;
     uint64_t l = 0; vector<int> k;
     for (auto& a : R.prem) { Table& T = S.tables[a.rel]; k.clear(); bool fun = RELS[a.rel].isFun;
@@ -773,18 +773,18 @@ static uint64_t premLab(State& S, const Rule& R, const vector<int>& b) {
     return l;
 }
 struct LabGuard { State& S; uint64_t old; LabGuard(State& s, uint64_t l) : S(s), old(s.curLab) { S.curLab = l; } ~LabGuard() { S.curLab = old; } };
-static int fireRaw(State& S, const Rule& R, vector<int> b, const Disjunct& D);
+static int applyConclusion(State& S, const Rule& R, vector<int> b, const Disjunct& D);
 
 // ---------------------------------------------------------------------------------------
 
-static int fire(State& S, const Rule& R, vector<int> b, const Disjunct& D) {
-    LabGuard g(S, premLab(S, R, b) | FIRE_EXTRA);
-    return fireRaw(S, R, b, D);
+static int fireIfNew(State& S, const Rule& R, vector<int> b, const Disjunct& D) {
+    LabGuard g(S, premisesLabel(S, R, b) | FIRE_EXTRA);
+    return applyConclusion(S, R, b, D);
 }
 
 // ---------------------------------------------------------------------------------------
 
-static int fireRaw(State& S, const Rule& R, vector<int> b, const Disjunct& D) {
+static int applyConclusion(State& S, const Rule& R, vector<int> b, const Disjunct& D) {
     // a fresh witness weighs one more than the heaviest element it is made from; it waits until the level allows it,
     // so that every level is finite (as in a breadth-first search by proof depth). Witnesses come first: terms of the
     // conclusion may contain them (e.g. ? [Y] : op(X,Y) = e).
@@ -817,10 +817,10 @@ static int fireRaw(State& S, const Rule& R, vector<int> b, const Disjunct& D) {
 
 // does the disjunct hold already (for existentials / disjunctions)? only checks atoms with all args bound
 // is there a witness for the existential variables of D (atoms and equations, binding b), atoms from index i on?
-static bool witness(State& S, const Disjunct& D, vector<int>& b, size_t i) {
+static bool findWitness(State& S, const Disjunct& D, vector<int>& b, size_t i) {
     if (i == D.atoms.size()) {
         for (auto& e : D.eqs) for (int x : {e.first, e.second}) if (b[x] < 0) {   // a variable only in equations: any element
-            for (int v : S.domain) { b[x] = v; if (witness(S, D, b, i)) { b[x] = -1; return true; } }
+            for (int v : S.domain) { b[x] = v; if (findWitness(S, D, b, i)) { b[x] = -1; return true; } }
             b[x] = -1; return false; }
         for (auto& e : D.eqs) if (S.find(b[e.first]) != S.find(b[e.second])) return false;
         return true;
@@ -828,13 +828,13 @@ static bool witness(State& S, const Disjunct& D, vector<int>& b, size_t i) {
     auto& a = D.atoms[i]; const Table& T = S.tables[a.rel];
     bool allBound = true; for (int x : a.a) if (b[x] < 0) allBound = false;
     if (allBound && T.isFun) { vector<int> t; for (size_t c = 0; c + 1 < a.a.size(); c++) t.push_back(S.find(b[a.a[c]]));
-        auto it = T.key.find(t); return it != T.key.end() && S.find(T.at(it->second, T.arity - 1)) == S.find(b[a.a.back()]) && witness(S, D, b, i + 1); }
-    if (allBound) { vector<int> t; for (int x : a.a) t.push_back(S.find(b[x])); return T.key.count(t) && witness(S, D, b, i + 1); }
+        auto it = T.key.find(t); return it != T.key.end() && S.find(T.at(it->second, T.arity - 1)) == S.find(b[a.a.back()]) && findWitness(S, D, b, i + 1); }
+    if (allBound) { vector<int> t; for (int x : a.a) t.push_back(S.find(b[x])); return T.key.count(t) && findWitness(S, D, b, i + 1); }
     for (size_t k = 0; k < T.size(); k++) {
         vector<int> saved = b; bool ok = true;
         for (size_t c = 0; c < a.a.size() && ok; c++) { int v = S.find(T.at(k, (int)c)); int& x = b[a.a[c]];
             if (x < 0) x = v; else if (S.find(x) != v) ok = false; }
-        if (ok && witness(S, D, b, i + 1)) { b = saved; return true; }
+        if (ok && findWitness(S, D, b, i + 1)) { b = saved; return true; }
         b = saved;
     }
     return false;
@@ -843,7 +843,7 @@ static vector<int> HB, HA, HT;   // reused buffers
 
 // ---------------------------------------------------------------------------------------
 
-static bool holds(State& S, const Rule& R, const vector<int>& b0, const Disjunct& D) {
+static bool conclusionHolds(State& S, const Rule& R, const vector<int>& b0, const Disjunct& D) {
     vector<int>& b = HB; b.assign(b0.begin(), b0.end());
     if (!D.exvars.empty() && !D.isFalse) {   // terms over the witnesses (? [Y] : op(X,Y) = e): searched as relations
         bool overEx = false; set<int> ex(D.exvars.begin(), D.exvars.end());
@@ -851,7 +851,7 @@ static bool holds(State& S, const Rule& R, const vector<int>& b0, const Disjunct
         if (overEx) { Disjunct D2 = D; D2.atoms.clear();
             for (auto& a : R.create) D2.atoms.push_back(a);
             D2.atoms.insert(D2.atoms.end(), D.atoms.begin(), D.atoms.end());
-            vector<int> bb(b0.begin(), b0.end()); return witness(S, D2, bb, 0); }
+            vector<int> bb(b0.begin(), b0.end()); return findWitness(S, D2, bb, 0); }
     }
     for (auto& a : R.create) {
         vector<int>& args = HA; args.clear(); for (size_t i = 0; i + 1 < a.a.size(); i++) { if (b[a.a[i]] < 0) return false; args.push_back(b[a.a[i]]); }
@@ -860,7 +860,7 @@ static bool holds(State& S, const Rule& R, const vector<int>& b0, const Disjunct
         b[a.a.back()] = o;
     }
     if (D.isFalse) return false;
-    if (!D.exvars.empty()) return witness(S, D, b, 0);   // an existential holds if some elements witness it
+    if (!D.exvars.empty()) return findWitness(S, D, b, 0);   // an existential holds if some elements witness it
     for (auto& a : D.atoms) { vector<int>& t = HT; t.clear(); for (int x : a.a) { if (b[x] < 0) return false; t.push_back(S.find(b[x])); }
         if (!S.tables[a.rel].key.count(t)) return false; }
     for (auto& e : D.eqs) if (S.find(b[e.first]) != S.find(b[e.second])) return false;
@@ -869,15 +869,15 @@ static bool holds(State& S, const Rule& R, const vector<int>& b0, const Disjunct
 
 static size_t LAST_ELEMS = 0;   // the number of elements at the previous round (saturate)
 static uint64_t CLOSE_LAB = 0;   // the label of the last closure (goal or $false): the splits it depends on
-static bool goalHoldsL(State& S, const vector<Goal>& goals, const vector<int>& gconst);
+static bool goalHoldsWithLabel(State& S, const vector<Goal>& goals, const vector<int>& gconst);
 
 // ---------------------------------------------------------------------------------------
 
-static bool goalHolds(State& S, const vector<Goal>& goals, const vector<int>& gconst) { CLOSE_LAB = ~0ULL; return goalHoldsL(S, goals, gconst); }
+static bool goalHolds(State& S, const vector<Goal>& goals, const vector<int>& gconst) { CLOSE_LAB = ~0ULL; return goalHoldsWithLabel(S, goals, gconst); }
 
 // ---------------------------------------------------------------------------------------
 
-static bool goalHoldsL(State& S, const vector<Goal>& goals, const vector<int>& gconst) {
+static bool goalHoldsWithLabel(State& S, const vector<Goal>& goals, const vector<int>& gconst) {
     for (auto& g : goals) {   // a disjunction of goals; each a conjunction over constants
         vector<int> b(g.nvars, -1); for (size_t i = 0; i < gconst.size() && i < b.size(); i++) b[i] = gconst[i];
         bool ok = true;
@@ -890,11 +890,11 @@ static bool goalHoldsL(State& S, const vector<Goal>& goals, const vector<int>& g
         if (openTerm) {   // terms over existential goal variables: the function tables are searched as relations
             Disjunct D; D.atoms = g.create; D.atoms.insert(D.atoms.end(), g.atoms.begin(), g.atoms.end()); D.eqs = g.eqs;
             vector<int> b2(g.nvars, -1); for (size_t i = 0; i < gconst.size() && i < b2.size(); i++) b2[i] = gconst[i];
-            if (witness(S, D, b2, 0)) { return true; } continue; }
+            if (findWitness(S, D, b2, 0)) { return true; } continue; }
         if (!ok) continue;
         bool open = false; for (auto& a : g.atoms) for (int x : a.a) if (b[x] < 0) open = true;
         for (auto& e : g.eqs) if (b[e.first] < 0 || b[e.second] < 0) open = true;
-        if (open) { Disjunct D; D.atoms = g.atoms; D.eqs = g.eqs; if (witness(S, D, b, 0)) return true; continue; }   // ? [Y] : ...
+        if (open) { Disjunct D; D.atoms = g.atoms; D.eqs = g.eqs; if (findWitness(S, D, b, 0)) return true; continue; }   // ? [Y] : ...
         for (auto& a : g.atoms) { vector<int> t; for (int x : a.a) t.push_back(S.find(b[x])); if (!S.tables[a.rel].key.count(t)) { ok = false; break; } }
         if (!ok) continue;
         for (auto& e : g.eqs) if (S.find(b[e.first]) != S.find(b[e.second])) { ok = false; break; }
@@ -912,7 +912,7 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
 
 // ---------------------------------------------------------------------------------------
 
-static void block(State& S, int lvl, int ri, const vector<int>& b) {
+static void postponeFiring(State& S, int lvl, int ri, const vector<int>& b) {
     if (lvl < 0 || lvl >= NEVER) return;
     S.blocked[lvl].push_back({ri, b}); S.nblocked++;
 }
@@ -927,7 +927,7 @@ static vector<vector<Atom>> OPEN_GOAL_TERMS;   // terms of goals over existentia
 
 // ---------------------------------------------------------------------------------------
 
-static void buildTemplates() {
+static void buildPremiseTemplates() {
     set<pair<int, vector<int>>> seen, trigSeen;
     for (auto& cr : OPEN_GOAL_TERMS) {   // e.g. ? [H] : rich(father(father(H))): the terms father(_), father(father(_))
         map<int, int> prod; for (auto& a : cr) if (!prod.count(a.a.back())) prod[a.a.back()] = a.rel;
@@ -960,7 +960,7 @@ static void buildTemplates() {
 
 // Fairness: create every well-sorted term f(e1,..,en) over existing elements with weight 1 + w(e1) + .. + w(en) <= L.
 // Every ground term is thus created at the level of its weight, so every ground rule instance is eventually matched.
-static long createLevel(State& S, int L) {
+static long createTermsUpToWeight(State& S, int L) {
     map<int, vector<int>> bySort; vector<int> unsorted;
     for (int x = 0; x < (int)S.parent.size(); x++) if (S.find(x) == x && S.weight[x] <= L - 1) {
         if (S.esort[x] < 0) unsorted.push_back(x); else bySort[S.esort[x]].push_back(x); }
@@ -1008,11 +1008,11 @@ enum { OPEN = 100 };
 // returns PROVED, TIMEOUT, RESOURCE, SATURATED (no new terms possible: a finite model), or OPEN (the level reached cap)
 // One undecided instance of the excluded middle p(t) | not__p(t) (neither side holds yet): first one about an atom
 // of the goal (proof by contradiction); unless goalOnly, then any, over elements of increasing weight.
-static bool findEM(State& S, const vector<Goal>& goals, const vector<int>& gconst, bool goalOnly, Pending& out) {
+static bool findCaseSplit(State& S, const vector<Goal>& goals, const vector<int>& gconst, bool goalOnly, Pending& out) {
     vector<int> emRules; for (size_t ri = 0; ri < RULES.size(); ri++) if (EM_NAMES.count(RULES[ri].name)) emRules.push_back((int)ri);
     if (emRules.empty()) return false;
     auto undecided = [&](int ri, const vector<int>& b) { const Rule& R = RULES[ri];
-        for (auto& D : R.concl) { if (holds(S, R, b, D)) return false; } return true; };
+        for (auto& D : R.concl) { if (conclusionHolds(S, R, b, D)) return false; } return true; };
     for (int ri : emRules) { const Rule& R = RULES[ri];
         for (auto& g : goals) { vector<int> gb(g.nvars, -1); for (size_t i = 0; i < gconst.size() && i < gb.size(); i++) gb[i] = gconst[i];
             for (auto& ga : g.atoms) for (auto& D : R.concl) for (auto& a : D.atoms) if (a.rel == ga.rel) {
@@ -1041,7 +1041,7 @@ static bool findEM(State& S, const vector<Goal>& goals, const vector<int>& gcons
 // ---------------------------------------------------------------------------------------
 
 // the sort of rule variable x, from its first position in a conclusion (or a created term); -1 if unknown
-static int varSort(const Rule& R, int x) {
+static int ruleVariableSort(const Rule& R, int x) {
     for (auto& D : R.concl) for (auto& a : D.atoms) for (size_t i = 0; i < a.a.size(); i++) if (a.a[i] == x && a.rel < (int)RSORT.size() && i < RSORT[a.rel].size()) return RSORT[a.rel][i];
     for (auto& a : R.create) for (size_t i = 0; i < a.a.size(); i++) if (a.a[i] == x && a.rel < (int)RSORT.size() && i < RSORT[a.rel].size()) return RSORT[a.rel][i];
     return -1;
@@ -1078,7 +1078,7 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
             if (R.minCreateW > S.level) { S.postponed[ri] = 1; continue; }
             if (S.postponed[ri]) { S.postponed[ri] = 0; dr = 0; }   // now eligible: match in full once
             bool isEM = !EM_NAMES.empty() && EM_NAMES.count(R.name);
-            if (isEM) continue;   // excluded-middle instances are chosen lazily, one per case split (findEM)
+            if (isEM) continue;   // excluded-middle instances are chosen lazily, one per case split (findCaseSplit)
             if (R.prem.empty()) { if (dr == 0 || newDomain || (DOMALL && newElems)) binds.push_back(vector<int>(R.nvars, -1)); }
             else { Matcher M(S, R, binds); M.bound = S.bindBound[ri];
                 for (size_t i = 0; i < R.prem.size(); i++) if (S.tables[R.prem[i].rel].maxStamp >= dr) M.run((int)i, dr);
@@ -1096,7 +1096,7 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
                         for (auto& bb : all) { if (bb[x] >= 0) { nx.push_back(bb); continue; }
                             if (nx.size() > 20000000) return RESOURCE;   // the product of the ranges is too large
                             if ((nx.size() & 0xFFFF) == 0xFFFF && elapsed() > OPT_TIME) return TIMEOUT;
-                            if (DOMALL) { int s = varSort(R, x);   // every element of the variable's sort (also terms)
+                            if (DOMALL) { int s = ruleVariableSort(R, x);   // every element of the variable's sort (also terms)
                                 for (int e : allElems) if (s < 0 || S.esort[e] < 0 || S.esort[e] == s) { auto c = bb; c[x] = e; nx.push_back(c); } }
                             else for (int e : S.domain) { auto c = bb; c[x] = e; nx.push_back(c); } }
                         all.swap(nx);
@@ -1107,15 +1107,15 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
                 for (vector<int>* pb = first; pb != last; ++pb) { vector<int>& bb = *pb;
                     if (((pb - first) & 0xFFF) == 0xFFF && elapsed() > OPT_TIME) return TIMEOUT;   // (many bindings)
                     if (R.concl.size() == 1 && R.concl[0].exvars.empty()) {
-                        if (R.concl[0].isFalse) { LabGuard g(S, premLab(S, R, bb)); S.insertPred(relId("$false", 0, false), {});
+                        if (R.concl[0].isFalse) { LabGuard g(S, premisesLabel(S, R, bb)); S.insertPred(relId("$false", 0, false), {});
                             if (OPT_PROOF && CUR_RULE >= 0) { logFiringAt(S, R, bb, -1); } continue; }
-                        if (holds(S, R, bb, R.concl[0])) continue;
-                        block(S, fire(S, R, bb, R.concl[0]), (int)ri, bb);
+                        if (conclusionHolds(S, R, bb, R.concl[0])) continue;
+                        postponeFiring(S, fireIfNew(S, R, bb, R.concl[0]), (int)ri, bb);
                     } else {
-                        bool any = false; for (auto& D : R.concl) if (holds(S, R, bb, D)) { any = true; break; }
+                        bool any = false; for (auto& D : R.concl) if (conclusionHolds(S, R, bb, D)) { any = true; break; }
                         if (any) continue;
-                        if (R.concl.size() == 1) block(S, fire(S, R, bb, R.concl[0]), (int)ri, bb);
-                        else if (R.concl.empty()) { LabGuard g(S, premLab(S, R, bb)); S.insertPred(relId("$false", 0, false), {});
+                        if (R.concl.size() == 1) postponeFiring(S, fireIfNew(S, R, bb, R.concl[0]), (int)ri, bb);
+                        else if (R.concl.empty()) { LabGuard g(S, premisesLabel(S, R, bb)); S.insertPred(relId("$false", 0, false), {});
                             if (OPT_PROOF && CUR_RULE >= 0) logFiringAt(S, R, bb, -1); }
                         else { disj.push_back({(int)ri, bb}); S.disjPending.push_back({(int)ri, bb}); }
                     }
@@ -1132,7 +1132,7 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
             // disjunctive firings of earlier rounds count too (semi-naive matching finds each binding only once)
             { vector<pair<int, vector<int>>> keep;
               for (auto& p : S.disjPending) { const Rule& R = RULES[p.first]; bool any = false;
-                  for (auto& D : R.concl) if (holds(S, R, p.second, D)) { any = true; break; }
+                  for (auto& D : R.concl) if (conclusionHolds(S, R, p.second, D)) { any = true; break; }
                   if (!any) keep.push_back(p); }
               // excluded middle last; among its instances, first those about the goal's atoms (proof by contradiction)
               auto aboutGoal = [&](const pair<int, vector<int>>& p) {
@@ -1156,20 +1156,20 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
                   if (fits && EM_NAMES.count(R.name) && S.level < cap && !aboutGoal(p)) fits = false;
                   if (fits) disj.push_back({p.first, p.second}); }
               // proof by contradiction first: an undecided excluded-middle instance about the goal (one branch is the goal)
-              { Pending em; if (findEM(S, goals, gconst, true, em)) disj.insert(disj.begin(), em);
-                else if (disj.empty() && findEM(S, goals, gconst, S.level < cap, em)) disj.push_back(em); } }
+              { Pending em; if (findCaseSplit(S, goals, gconst, true, em)) disj.insert(disj.begin(), em);
+                else if (disj.empty() && findCaseSplit(S, goals, gconst, S.level < cap, em)) disj.push_back(em); } }
             if (!disj.empty() && splitDepth >= 20000) return RESOURCE;   // nesting deeper than the stack (1 GB) allows
             if (!disj.empty()) {   // case split on the first unsatisfied disjunctive conclusion
                 SPLIT_USED = true;
                 const Rule& R = RULES[disj[0].rule]; Result res = PROVED;
-                uint64_t bit = 1ULL << min(splitDepth, 63), acc = premLab(S, R, disj[0].bind);
+                uint64_t bit = 1ULL << min(splitDepth, 63), acc = premisesLabel(S, R, disj[0].bind);
                 int me = TCUR; if (OPT_PROOF) treeKeepDefs(me, S.parent.size());
                 for (auto& D : R.concl) {
                     State C = S; int kid = -1;
                     if (OPT_PROOF) { TNode k; k.parent = me; k.begin = FIRELOG.size(); k.ebase = C.parent.size(); TREE.push_back(k);
                         kid = (int)TREE.size() - 1; TREE[me].kids.push_back(kid); TCUR = kid; }
                     CUR_RULE = disj[0].rule;   // (the firing of the case is logged with its rule)
-                    FIRE_EXTRA = bit; fire(C, R, disj[0].bind, D); FIRE_EXTRA = 0;
+                    FIRE_EXTRA = bit; fireIfNew(C, R, disj[0].bind, D); FIRE_EXTRA = 0;
                     Result r = saturate(C, goals, gconst, splitDepth + 1, cap);
                     if (OPT_PROOF) { TREE[kid].end = FIRELOG.size(); if (TREE[kid].kids.empty()) treeKeepDefs(kid, C.parent.size()); TCUR = me; }
                     if (r == PROVED) {
@@ -1185,20 +1185,20 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
             // raise the level: create the terms of the new weight and replay the firings that waited for it
             if (S.level + 1 > cap) return (Result)OPEN;
             S.level++;
-            long made = createLevel(S, S.level);
+            long made = createTermsUpToWeight(S, S.level);
             long replay = 0;
             while (!S.blocked.empty() && S.blocked.begin()->first <= S.level) {
                 vector<pair<int, vector<int>>> todo; todo.swap(S.blocked.begin()->second); S.blocked.erase(S.blocked.begin());
                 S.nblocked -= (long)todo.size();
                 for (auto& pd : todo) { CUR_RULE = pd.first; const Rule& R = RULES[pd.first];
                     if ((++replay & 0xFFFF) == 0 && elapsed() > OPT_TIME) return TIMEOUT;
-                    if (!holds(S, R, pd.second, R.concl[0])) block(S, fire(S, R, pd.second, R.concl[0]), pd.first, pd.second); }
+                    if (!conclusionHolds(S, R, pd.second, R.concl[0])) postponeFiring(S, fireIfNew(S, R, pd.second, R.concl[0]), pd.first, pd.second); }
             }
             if (made == 0 && replay == 0 && S.blocked.empty() && S.disjPending.empty() && S.level > 64) {
                 bool deferred = false; for (int d : S.deferLevel) if (d > 0) deferred = true;
                 if (deferred) continue;   // a deferred rule is matched at this level first
                 if (!S.guardTerms && !TRIG_TEMPLATES.empty()) {   // nothing else to do: the terms of the guards too (fairness)
-                    S.guardTerms = true; if (createLevel(S, S.level) > 0) continue; }
+                    S.guardTerms = true; if (createTermsUpToWeight(S, S.level) > 0) continue; }
                 return SATURATED; }
             continue;
         }
@@ -1209,14 +1209,14 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
 // The construction of the proof: writeProof (below) replays the firings in a ProofBuilder, a congruence closure with
 // a proof forest; extractProof derives the goal backwards and makes THE_PROOF.
 
-struct Lit { bool eq = false; string p; vector<int> a; };
+struct GroundLiteral { bool eq = false; string p; vector<int> a; };
 
-// Equality given as a predicate (eqDetect): the proofs are given in terms of its axioms. Every step by a built-in
-// equality axiom (reflexivity, symmetry, transitivity, substitution) is derived from the given axioms that eqDetect
+// Equality given as a predicate (detectEqualityPredicate): the proofs are given in terms of its axioms. Every step by a built-in
+// equality axiom (reflexivity, symmetry, transitivity, substitution) is derived from the given axioms that detectEqualityPredicate
 // dropped (with = for the predicate), and = is written as the predicate in the proof.
 struct EqGivenAxiom { string name; vector<string> vars; vector<FormP> prem; FormP concl; };
 static struct { bool on = false; string pred; vector<EqGivenAxiom> axioms; vector<pair<string, FormP>> original; set<string> builtin; string err; } EQ_GIVEN;
-struct Inst { int axiom = -1; string name; vector<pair<string, int>> subst; vector<Lit> prem, concl; int seqAt = 0; };
+struct LemmaInstance { int axiom = -1; string name; vector<pair<string, int>> subst; vector<GroundLiteral> prem, concl; int seqAt = 0; };
 struct ProofBuilder {
     // hash-consed ground terms
     struct PNode { string f; vector<int> k; };
@@ -1225,34 +1225,34 @@ struct ProofBuilder {
     map<pair<string, vector<int>>, int> sig;
     struct Edge { int a, b, inst, seq; }; vector<Edge> edges; int seq = 0;
     struct Fact { string p; vector<int> a; int inst, seq; }; vector<Fact> facts; map<string, vector<int>> byPred;
-    vector<Inst> insts; string err;
-    int mk(const string& f, const vector<int>& k);
+    vector<LemmaInstance> insts; string err;
+    int makeTerm(const string& f, const vector<int>& k);
     int find(int x);
     pair<string, vector<int>> key(int n);
     vector<array<int, 3>> queue;
     void addTerm(int n);
     void reroot(int x);
     void merge(int a, int b, int inst);
-    void flush();
+    void flushPending();
     // replay one instance: add its terms, then assert its conclusion
-    void replay(int k);
+    void replayFiring(int k);
     // ---- output
     set<string> done; vector<string> axOrder; set<string> axSeen; map<string, string> axText;
     set<int> instBusy, instDone;
     string fmt(int n, const string& sep = ", ");
-    string stmt(const Lit& L);
-    Lit eqLit(int a, int b);
+    string statementOf(const GroundLiteral& L);
+    GroundLiteral eqLit(int a, int b);
     void useAxiom(const string& name, const string& text);
-    struct Step { Lit lit; string stmt, ax, line; vector<string> from; vector<pair<string, int>> inst; int instId; };
+    struct Step { GroundLiteral lit; string stmt, ax, line; vector<string> from; vector<pair<string, int>> inst; int instId; };
     vector<Step> steps;
-    void emit(const Lit& L, const vector<string>& from, const string& ax, const vector<pair<string, int>>& inst, int instId = -1);
-    map<string, Lit> litOf;   // the statements emitted
-    bool emitGiven(const Lit& L, const vector<Lit>& given, int depth);
+    void emitStep(const GroundLiteral& L, const vector<string>& from, const string& ax, const vector<pair<string, int>>& inst, int instId = -1);
+    map<string, GroundLiteral> litOf;   // the statements emitted
+    bool emitGiven(const GroundLiteral& L, const vector<GroundLiteral>& given, int depth);
     bool matchTerm(const TermP& t, int n, map<string, int>& b);
     // keep only the steps the goal depends on (every step is derived on demand, but this guarantees it)
     void prune(const vector<string>& goals);
     size_t pruned = 0;
-    bool proveLit(const Lit& L, int limit);
+    bool proveLit(const GroundLiteral& L, int limit);
     bool proveAtom(const string& p, const vector<int>& a, int limit);
     static string subName(string n);
     static string letter(int j);
@@ -1261,14 +1261,14 @@ struct ProofBuilder {
     // a = b along the proof forest, by transitivity of the edges
     bool proveEq(int a, int b, int limit);
     void symm(int a, int b);
-    bool proveEdge(int e, int from, int to);
+    bool proveUnionEdge(int e, int from, int to);
     bool proveCong(int a, int b, int limit);
-    bool proveInstance(int k);
+    bool proveLemmaInstance(int k);
 };
 
 // ---------------------------------------------------------------------------------------
 
-int ProofBuilder::mk(const string& f, const vector<int>& k) {
+int ProofBuilder::makeTerm(const string& f, const vector<int>& k) {
     auto key = make_pair(f, k); auto it = hc.find(key); if (it != hc.end()) return it->second;
     nodes.push_back({f, k}); int n = (int)nodes.size() - 1; hc[key] = n;
     uf.push_back(n); pfp.push_back(-1); pfr.push_back(-1); added.push_back(0); uses.emplace_back(); return n; }
@@ -1288,7 +1288,7 @@ void ProofBuilder::addTerm(int n) {
     auto k = key(n); auto it = sig.find(k);
     if (it != sig.end() && find(it->second) != find(n)) queue.push_back({n, it->second, -1}); else if (it == sig.end()) sig[k] = n;
     for (int c : nodes[n].k) uses[find(c)].push_back(n);
-    flush(); }
+    flushPending(); }
 
 // ---------------------------------------------------------------------------------------
 
@@ -1297,11 +1297,11 @@ void ProofBuilder::reroot(int x) { int prev = -1, pe = -1, cur = x;
 
 // ---------------------------------------------------------------------------------------
 
-void ProofBuilder::merge(int a, int b, int inst) { queue.push_back({a, b, inst}); flush(); }
+void ProofBuilder::merge(int a, int b, int inst) { queue.push_back({a, b, inst}); flushPending(); }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofBuilder::flush() {
+void ProofBuilder::flushPending() {
     while (!queue.empty()) {
         auto [a, b, inst] = queue.back(); queue.pop_back();
         int ra = find(a), rb = find(b); if (ra == rb) continue;
@@ -1316,8 +1316,8 @@ void ProofBuilder::flush() {
 // ---------------------------------------------------------------------------------------
 
 // replay one instance: add its terms, then assert its conclusion
-void ProofBuilder::replay(int k) {
-    Inst& I = insts[k];
+void ProofBuilder::replayFiring(int k) {
+    LemmaInstance& I = insts[k];
     for (auto* v : {&I.prem, &I.concl}) for (auto& L : *v) for (int n : L.a) addTerm(n);
     I.seqAt = seq;
     for (auto& L : I.concl) {
@@ -1331,14 +1331,14 @@ string ProofBuilder::fmt(int n, const string& sep) { string s = nodes[n].f; if (
 
 // ---------------------------------------------------------------------------------------
 
-string ProofBuilder::stmt(const Lit& L) {
+string ProofBuilder::statementOf(const GroundLiteral& L) {
     if (L.eq) return esc(fmt(L.a[0]) + " = " + fmt(L.a[1]));
     if (L.p == "$false") return "\\bot";
     string s = L.p + "("; for (size_t i = 0; i < L.a.size(); i++) s += (i ? ", " : "") + fmt(L.a[i]); return esc(s + ")"); }
 
 // ---------------------------------------------------------------------------------------
 
-Lit ProofBuilder::eqLit(int a, int b) { Lit L; L.eq = true; L.a = {a, b}; return L; }
+GroundLiteral ProofBuilder::eqLit(int a, int b) { GroundLiteral L; L.eq = true; L.a = {a, b}; return L; }
 
 // ---------------------------------------------------------------------------------------
 
@@ -1348,11 +1348,11 @@ void ProofBuilder::useAxiom(const string& name, const string& text) {
 
 // ---------------------------------------------------------------------------------------
 
-void ProofBuilder::emit(const Lit& L, const vector<string>& from, const string& ax, const vector<pair<string, int>>& inst, int instId) {
-    string s = stmt(L);
+void ProofBuilder::emitStep(const GroundLiteral& L, const vector<string>& from, const string& ax, const vector<pair<string, int>>& inst, int instId) {
+    string s = statementOf(L);
     if (done.count(s)) { return; }
     if (EQ_GIVEN.on && (ax == "eq_reflx" || ax == "eq_symm" || ax == "eq_sub1" || EQ_GIVEN.builtin.count(ax))) {
-        vector<Lit> g; for (auto& f : from) { auto it = litOf.find(f); if (it != litOf.end()) g.push_back(it->second); }
+        vector<GroundLiteral> g; for (auto& f : from) { auto it = litOf.find(f); if (it != litOf.end()) g.push_back(it->second); }
         if (!emitGiven(L, g, 2) && EQ_GIVEN.err.empty()) EQ_GIVEN.err = "the step " + s + " (" + ax + ") is not derived from the given axioms of " + EQ_GIVEN.pred;
         return; }
     done.insert(s); litOf[s] = L;
@@ -1376,28 +1376,28 @@ void ProofBuilder::prune(const vector<string>& goals) {
 
 // ---------------------------------------------------------------------------------------
 
-bool ProofBuilder::proveLit(const Lit& L, int limit) { return L.eq ? proveEq(L.a[0], L.a[1], limit) : proveAtom(L.p, L.a, limit); }
+bool ProofBuilder::proveLit(const GroundLiteral& L, int limit) { return L.eq ? proveEq(L.a[0], L.a[1], limit) : proveAtom(L.p, L.a, limit); }
 
 // ---------------------------------------------------------------------------------------
 
 bool ProofBuilder::proveAtom(const string& p, const vector<int>& a, int limit) {
-    Lit G; G.p = p; G.a = a; if (done.count(stmt(G))) return true;
+    GroundLiteral G; G.p = p; G.a = a; if (done.count(statementOf(G))) return true;
     int best = -1;
     for (int fi : byPred[p]) { Fact& F = facts[fi]; if (F.seq >= limit) continue; bool ok = true;
         for (size_t i = 0; i < a.size(); i++) if (find(F.a[i]) != find(a[i])) { ok = false; break; }
         if (ok) for (size_t i = 0; i < a.size(); i++) if (pathMaxSeq(F.a[i], a[i]) >= limit) { ok = false; break; }   // equal already then
         if (ok) { best = fi; break; } }
-    if (best < 0) { err = "no fact for " + stmt(G); return false; }
+    if (best < 0) { err = "no fact for " + statementOf(G); return false; }
     Fact F = facts[best];
-    if (!proveInstance(F.inst)) return false;
+    if (!proveLemmaInstance(F.inst)) return false;
     vector<int> cur = F.a;
     for (size_t i = 0; i < a.size(); i++) if (cur[i] != a[i]) {
         if (!proveEq(cur[i], a[i], limit)) return false;
         vector<int> nx = cur; nx[i] = a[i];
-        Lit A; A.p = p; A.a = cur; Lit B; B.p = p; B.a = nx;
+        GroundLiteral A; A.p = p; A.a = cur; GroundLiteral B; B.p = p; B.a = nx;
         string ax = subName(p + "_sub" + to_string(i)); subAxiom(ax, p, (int)a.size(), (int)i, false);
         vector<pair<string, int>> inst; for (size_t j = 0; j < a.size(); j++) inst.push_back({letter((int)j), cur[j]}); inst.push_back({"X", a[i]});
-        emit(B, {stmt(eqLit(cur[i], a[i])), stmt(A)}, ax, inst); cur = nx; }
+        emitStep(B, {statementOf(eqLit(cur[i], a[i])), statementOf(A)}, ax, inst); cur = nx; }
     return true; }
 
 // ---------------------------------------------------------------------------------------
@@ -1421,8 +1421,8 @@ bool ProofBuilder::matchTerm(const TermP& t, int n, map<string, int>& b) {
 
 // L from the facts given, by one given axiom of the equality predicate; a premise may also be a given equation reversed
 // or an equation t = t, derived first (depth: how deep such derivations may go)
-bool ProofBuilder::emitGiven(const Lit& L, const vector<Lit>& given, int depth) {
-    string s = stmt(L); if (done.count(s)) return true;
+bool ProofBuilder::emitGiven(const GroundLiteral& L, const vector<GroundLiteral>& given, int depth) {
+    string s = statementOf(L); if (done.count(s)) return true;
     for (auto& D : EQ_GIVEN.axioms) {
         const FormP& c = D.concl;
         if (L.eq != (c->kind == "eq") || (!L.eq && c->pred != L.p) || c->args.size() != L.a.size()) continue;
@@ -1430,7 +1430,7 @@ bool ProofBuilder::emitGiven(const Lit& L, const vector<Lit>& given, int depth) 
         for (size_t i = 0; ok && i < L.a.size(); i++) ok = matchTerm(c->args[i], L.a[i], b0);
         if (!ok) continue;
         // the premises, one by one: a given fact, a given equation reversed, or t = t
-        struct Use { Lit lit; int how; };   // how: 0 given, 1 reversed, 2 reflexivity
+        struct Use { GroundLiteral lit; int how; };   // how: 0 given, 1 reversed, 2 reflexivity
         vector<Use> uses; map<string, int> bf;
         function<bool(size_t, map<string, int>)> go = [&](size_t k, map<string, int> b) -> bool {
             if (k == D.prem.size()) { for (auto& v : D.vars) if (!b.count(v)) return false; bf = b; return true; }
@@ -1438,7 +1438,7 @@ bool ProofBuilder::emitGiven(const Lit& L, const vector<Lit>& given, int depth) 
             for (auto& g : given) for (int how = 0; how < 2; how++) {
                 if (how == 1 && (!g.eq || depth == 0)) continue;
                 if (g.eq != (q->kind == "eq") || (!g.eq && q->pred != g.p) || q->args.size() != g.a.size()) continue;
-                Lit h = g; if (how == 1) swap(h.a[0], h.a[1]);
+                GroundLiteral h = g; if (how == 1) swap(h.a[0], h.a[1]);
                 map<string, int> b2 = b; bool m = true;
                 for (size_t i = 0; m && i < h.a.size(); i++) m = matchTerm(q->args[i], h.a[i], b2);
                 if (!m) continue;
@@ -1447,20 +1447,20 @@ bool ProofBuilder::emitGiven(const Lit& L, const vector<Lit>& given, int depth) 
                 for (int side = 0; side < 2; side++) { map<string, int> b2 = b; int n = -1;
                     function<int(const TermP&)> inst = [&](const TermP& t) -> int {
                         if (t->isVar) { auto it = b2.find(t->name); return it == b2.end() ? -1 : it->second; }
-                        vector<int> k; for (auto& a : t->args) { int x = inst(a); if (x < 0) return -1; k.push_back(x); } return mk(t->name, k); };
+                        vector<int> k; for (auto& a : t->args) { int x = inst(a); if (x < 0) return -1; k.push_back(x); } return makeTerm(t->name, k); };
                     n = inst(q->args[side]); if (n < 0) continue;
                     if (!matchTerm(q->args[1 - side], n, b2)) continue;
-                    Lit h = eqLit(n, n); uses.push_back({h, 2}); if (go(k + 1, b2)) return true; uses.pop_back(); } }
+                    GroundLiteral h = eqLit(n, n); uses.push_back({h, 2}); if (go(k + 1, b2)) return true; uses.pop_back(); } }
             return false; };
         if (!go(0, b0)) continue;
         // the derivations of the premises first
         bool sub = true;
         for (auto& u : uses) {
-            if (u.how == 1) { Lit r = u.lit; swap(r.a[0], r.a[1]); sub = emitGiven(u.lit, {r}, depth - 1); }
+            if (u.how == 1) { GroundLiteral r = u.lit; swap(r.a[0], r.a[1]); sub = emitGiven(u.lit, {r}, depth - 1); }
             else if (u.how == 2) sub = emitGiven(u.lit, {}, depth - 1);
             if (!sub) break; }
         if (!sub) continue;
-        vector<string> from; for (auto& u : uses) from.push_back(stmt(u.lit));
+        vector<string> from; for (auto& u : uses) from.push_back(statementOf(u.lit));
         vector<pair<string, int>> inst; for (auto& v : D.vars) inst.push_back({v, bf[v]});
         for (auto& u : uses) for (int x : u.lit.a) addTerm(x);
         // (as emit, without the interception)
@@ -1496,8 +1496,8 @@ int ProofBuilder::pathMaxSeq(int a, int b) {   // the latest edge on the path a 
 
 // a = b along the proof forest, by transitivity of the edges
 bool ProofBuilder::proveEq(int a, int b, int limit) {
-    string s = stmt(eqLit(a, b)); if (done.count(s)) return true;
-    if (a == b) { useAxiom("eq_reflx", "\\forall A \\; ( A = A\\;)"); emit(eqLit(a, b), {}, "eq_reflx", {{"A", a}}); return true; }
+    string s = statementOf(eqLit(a, b)); if (done.count(s)) return true;
+    if (a == b) { useAxiom("eq_reflx", "\\forall A \\; ( A = A\\;)"); emitStep(eqLit(a, b), {}, "eq_reflx", {{"A", a}}); return true; }
     if (find(a) != find(b)) { err = "not equal: " + s; return false; }
     vector<int> pa; for (int x = a; x != -1; x = pfp[x]) pa.push_back(x);
     set<int> onA(pa.begin(), pa.end()); vector<int> pb; int lca = b; while (!onA.count(lca)) { pb.push_back(lca); lca = pfp[lca]; }
@@ -1505,12 +1505,12 @@ bool ProofBuilder::proveEq(int a, int b, int limit) {
     for (int x = a; x != lca; x = pfp[x]) path.push_back({pfr[x], x, pfp[x]});
     for (int i = (int)pb.size() - 1; i >= 0; i--) path.push_back({pfr[pb[i]], pfp[pb[i]], pb[i]});
     for (auto& e : path) { if (edges[e[0]].seq >= limit) { err = "edge order"; }
-        if (!proveEdge(e[0], e[1], e[2])) return false; }
+        if (!proveUnionEdge(e[0], e[1], e[2])) return false; }
     int cur = path[0][2];
     for (size_t i = 1; i < path.size(); i++) {
         int nx = path[i][2];
         useAxiom("eq_sub1", "\\forall A \\; \\forall B \\; \\forall X \\; ( A = B\\wedge B = X \\Rightarrow A = X\\;)");
-        emit(eqLit(a, nx), {stmt(eqLit(a, cur)), stmt(eqLit(cur, nx))}, "eq_sub1", {{"A", a}, {"B", cur}, {"X", nx}});
+        emitStep(eqLit(a, nx), {statementOf(eqLit(a, cur)), statementOf(eqLit(cur, nx))}, "eq_sub1", {{"A", a}, {"B", cur}, {"X", nx}});
         cur = nx; }
     return true; }
 
@@ -1518,14 +1518,14 @@ bool ProofBuilder::proveEq(int a, int b, int limit) {
 
 void ProofBuilder::symm(int a, int b) {   // from a = b: b = a
     useAxiom("eq_symm", "\\forall A \\; \\forall B \\; ( A = B \\Rightarrow B = A\\;)");
-    emit(eqLit(b, a), {stmt(eqLit(a, b))}, "eq_symm", {{"A", a}, {"B", b}}); }
+    emitStep(eqLit(b, a), {statementOf(eqLit(a, b))}, "eq_symm", {{"A", a}, {"B", b}}); }
 
 // ---------------------------------------------------------------------------------------
 
-bool ProofBuilder::proveEdge(int e, int from, int /*to*/) {
+bool ProofBuilder::proveUnionEdge(int e, int from, int /*to*/) {
     Edge E = edges[e];
-    if (!done.count(stmt(eqLit(E.a, E.b)))) {
-        if (E.inst >= 0) { if (!proveInstance(E.inst)) return false; }
+    if (!done.count(statementOf(eqLit(E.a, E.b)))) {
+        if (E.inst >= 0) { if (!proveLemmaInstance(E.inst)) return false; }
         else if (!proveCong(E.a, E.b, E.seq)) return false; }
     if (from != E.a) symm(E.a, E.b);
     return true; }
@@ -1537,45 +1537,45 @@ bool ProofBuilder::proveCong(int a, int b, int limit) {   // f(x..) = f(y..): on
     for (size_t i = 0; i < cur.size(); i++) if (find(cur[i]) != find(y[i]) || cur[i] != y[i]) {
         if (cur[i] == y[i]) continue;
         if (!proveEq(cur[i], y[i], limit)) return false;
-        vector<int> nx = cur; nx[i] = y[i]; int from = mk(f, cur), to = mk(f, nx);
+        vector<int> nx = cur; nx[i] = y[i]; int from = makeTerm(f, cur), to = makeTerm(f, nx);
         string ax = subName(f + "_sub" + to_string(i)); subAxiom(ax, f, (int)cur.size(), (int)i, true);
         vector<pair<string, int>> inst; for (size_t j = 0; j < cur.size(); j++) inst.push_back({letter((int)j), cur[j]}); inst.push_back({"X", y[i]});
-        emit(eqLit(from, to), {stmt(eqLit(cur[i], y[i]))}, ax, inst); chain.push_back(to); cur = nx; }
+        emitStep(eqLit(from, to), {statementOf(eqLit(cur[i], y[i]))}, ax, inst); chain.push_back(to); cur = nx; }
     for (size_t i = 2; i < chain.size(); i++) {
         useAxiom("eq_sub1", "\\forall A \\; \\forall B \\; \\forall X \\; ( A = B\\wedge B = X \\Rightarrow A = X\\;)");
-        emit(eqLit(a, chain[i]), {stmt(eqLit(a, chain[i - 1])), stmt(eqLit(chain[i - 1], chain[i]))}, "eq_sub1", {{"A", a}, {"B", chain[i - 1]}, {"X", chain[i]}}); }
+        emitStep(eqLit(a, chain[i]), {statementOf(eqLit(a, chain[i - 1])), statementOf(eqLit(chain[i - 1], chain[i]))}, "eq_sub1", {{"A", a}, {"B", chain[i - 1]}, {"X", chain[i]}}); }
     return true; }
 
 // ---------------------------------------------------------------------------------------
 
-bool ProofBuilder::proveInstance(int k) {
+bool ProofBuilder::proveLemmaInstance(int k) {
     if (instDone.count(k)) return true;
     if (instBusy.count(k)) { err = "cyclic justification"; return false; }
-    instBusy.insert(k); Inst& I = insts[k];
+    instBusy.insert(k); LemmaInstance& I = insts[k];
     vector<string> from;
-    for (auto& L : I.prem) { if (!proveLit(L, I.seqAt)) return false; from.push_back(stmt(L)); }
-    for (auto& L : I.concl) emit(L, from, I.name, I.subst, k);
+    for (auto& L : I.prem) { if (!proveLit(L, I.seqAt)) return false; from.push_back(statementOf(L)); }
+    for (auto& L : I.concl) emitStep(L, from, I.name, I.subst, k);
     instBusy.erase(k); instDone.insert(k); return true; }
 
 // ---------------------------------------------------------------------------------------
 
 static int groundTerm(ProofBuilder& P, const TermP& t, const map<string, int>& s, bool& ok) {
     if (t->isVar) { auto it = s.find(t->name); if (it == s.end()) { ok = false; return 0; } return it->second; }
-    vector<int> k; for (auto& a : t->args) k.push_back(groundTerm(P, a, s, ok)); return P.mk(t->name, k); }
+    vector<int> k; for (auto& a : t->args) k.push_back(groundTerm(P, a, s, ok)); return P.makeTerm(t->name, k); }
 
 // ---------------------------------------------------------------------------------------
 
-static void groundLits(ProofBuilder& P, const FormP& f, const map<string, int>& s, vector<Lit>& out, bool& ok) {
+static void groundLits(ProofBuilder& P, const FormP& f, const map<string, int>& s, vector<GroundLiteral>& out, bool& ok) {
     if (f->kind == "and") { for (auto& g : f->sub) groundLits(P, g, s, out, ok); return; }
     if (f->kind == "true") return;
-    if (f->kind == "false") { Lit L; L.p = "$false"; out.push_back(L); return; }   // a contradiction (written \bot)
+    if (f->kind == "false") { GroundLiteral L; L.p = "$false"; out.push_back(L); return; }   // a contradiction (written \bot)
     if (f->kind == "ex") { groundLits(P, f->sub[0], s, out, ok); return; }
-    if (f->kind == "atom") { Lit L; L.p = f->pred; for (auto& a : f->args) L.a.push_back(groundTerm(P, a, s, ok)); out.push_back(L); return; }
-    if (f->kind == "eq") { Lit L; L.eq = true; L.a = {groundTerm(P, f->args[0], s, ok), groundTerm(P, f->args[1], s, ok)}; out.push_back(L); return; }
+    if (f->kind == "atom") { GroundLiteral L; L.p = f->pred; for (auto& a : f->args) L.a.push_back(groundTerm(P, a, s, ok)); out.push_back(L); return; }
+    if (f->kind == "eq") { GroundLiteral L; L.eq = true; L.a = {groundTerm(P, f->args[0], s, ok), groundTerm(P, f->args[1], s, ok)}; out.push_back(L); return; }
     ok = false; }
 
 // a contrapositive made by the prover (contrapositives): the instance of its lemma (PStep::base, bPrem, bConcl)
-static void contraInfo(ProofBuilder& P, const ProofBuilder::Step& st, PStep& s, const function<PT(int)>& pt);
+static void contrapositiveStepInfo(ProofBuilder& P, const ProofBuilder::Step& st, PStep& s, const function<PT(int)>& pt);
 
 // ---------------------------------------------------------------------------------------
 // The proof of the goal (after the firings were replayed): extracted backwards, as THE_PROOF (ADGlibGeoProof.h), and given to
@@ -1593,7 +1593,7 @@ static bool matchLits(ProofBuilder& P, const vector<FormP>& ps, map<string, int>
             set<string> vs; function<void(const TermP&)> all = [&](const TermP& u) { if (u->isVar && !s.count(u->name)) vs.insert(u->name); for (auto& a : u->args) all(a); };
             for (auto& q : ps) for (auto& a : q->args) all(a);
             if (!vs.empty()) { int c = -1; for (size_t n = 0; n < P.nodes.size(); n++) if (P.nodes[n].k.empty() && P.added[n]) { c = (int)n; break; }
-                if (c < 0) { c = P.mk(DOMAIN_ELEMENT, {}); P.addTerm(c); }   // (no term yet: the element of the domain)
+                if (c < 0) { c = P.makeTerm(DOMAIN_ELEMENT, {}); P.addTerm(c); }   // (no term yet: the element of the domain)
                 map<string, int> save = s; for (auto& v : vs) s[v] = c; if (found()) return true; s = save; return false; }
             return found(); }
         for (size_t i = 0; i < ps.size(); i++) { if (used[i]) continue; const FormP& q = ps[i];
@@ -1626,11 +1626,11 @@ static bool matchLits(ProofBuilder& P, const vector<FormP>& ps, map<string, int>
 // a goal with disjunctions or existentials (GOAL_ALTS: its alternatives, conjunctions of literals over the
 // conjecture's constants and existential variables)
 static vector<vector<FormP>> GOAL_ALTS; static bool HAS_GOAL_ALTS = false; static map<string, int> GOAL_CONSTS;
-static bool goalAlts(const FormP& f, vector<vector<FormP>>& out) {
-    if (f->kind == "ex") return goalAlts(f->sub[0], out);
-    if (f->kind == "or") { for (auto& g : f->sub) if (!goalAlts(g, out)) return false; return true; }
+static bool goalAlternatives(const FormP& f, vector<vector<FormP>>& out) {
+    if (f->kind == "ex") return goalAlternatives(f->sub[0], out);
+    if (f->kind == "or") { for (auto& g : f->sub) if (!goalAlternatives(g, out)) return false; return true; }
     if (f->kind == "and") { vector<vector<FormP>> acc = {{}};
-        for (auto& g : f->sub) { vector<vector<FormP>> a; if (!goalAlts(g, a)) return false; vector<vector<FormP>> nx;
+        for (auto& g : f->sub) { vector<vector<FormP>> a; if (!goalAlternatives(g, a)) return false; vector<vector<FormP>> nx;
             for (auto& x : acc) for (auto& y : a) { auto z = x; z.insert(z.end(), y.begin(), y.end()); nx.push_back(z); if (nx.size() > 256) return false; }
             acc.swap(nx); }
         out.insert(out.end(), acc.begin(), acc.end()); return true; }
@@ -1641,50 +1641,50 @@ static bool goalAlts(const FormP& f, vector<vector<FormP>>& out) {
 }
 // the goal (GOAL_ALTS) in P: the first alternative whose instance by the facts can be proved; otherwise $false and the
 // goal by ex falso. goal: the facts proved (or the pseudo fact $goal after ex falso).
-static string proveGoalAlts(ProofBuilder& P, vector<Lit>& goal) {
+static string proveGoalAlternatives(ProofBuilder& P, vector<GroundLiteral>& goal) {
     goal.clear(); string err = "no alternative of the goal holds";
     for (auto& alt : GOAL_ALTS) {
-        map<string, int> s = GOAL_CONSTS; vector<Lit> got;
+        map<string, int> s = GOAL_CONSTS; vector<GroundLiteral> got;
         bool ok = matchLits(P, alt, s, [&]() {
-            vector<Lit> ls; bool g = true; for (auto& q : alt) groundLits(P, q, s, ls, g);
+            vector<GroundLiteral> ls; bool g = true; for (auto& q : alt) groundLits(P, q, s, ls, g);
             if (!g) return false;
             for (auto& L : ls) if (!P.proveLit(L, INT_MAX)) { err = P.err; return false; }
             got = ls; return true; });
         if (ok) { goal = got; return ""; }
     }
-    Lit F; F.p = "$false";
+    GroundLiteral F; F.p = "$false";
     if (P.byPred["$false"].empty() || !P.proveLit(F, INT_MAX)) return "extraction failed: " + err;
     P.useAxiom("efq", "\\bot \\Rightarrow A");
-    Lit G; G.p = "$goal"; P.emit(G, {P.stmt(F)}, "efq", {}); goal = {G}; return "";
+    GroundLiteral G; G.p = "$goal"; P.emitStep(G, {P.statementOf(F)}, "efq", {}); goal = {G}; return "";
 }
 
-static string extractProof(ProofBuilder& P, const vector<pair<string, Lit>>& hyps, vector<Lit> goal) {
-    if (HAS_GOAL_ALTS) { string e = proveGoalAlts(P, goal); if (!e.empty()) return e; }
+static string extractProof(ProofBuilder& P, const vector<pair<string, GroundLiteral>>& hyps, vector<GroundLiteral> goal) {
+    if (HAS_GOAL_ALTS) { string e = proveGoalAlternatives(P, goal); if (!e.empty()) return e; }
     // the proof of the goal; after a contradiction (\bot), the goal follows by ex falso quodlibet
     for (auto& L : goal) if (!P.proveLit(L, INT_MAX)) {
-        string e = P.err; Lit F; F.p = "$false";
+        string e = P.err; GroundLiteral F; F.p = "$false";
         if (P.byPred["$false"].empty() || !P.proveLit(F, INT_MAX)) return "extraction failed: " + e;
         P.useAxiom("efq", "\\bot \\Rightarrow A");
-        P.emit(L, {P.stmt(F)}, "efq", {}); }
-    { vector<string> gs; for (auto& L : goal) gs.push_back(P.stmt(L)); P.prune(gs); }
+        P.emitStep(L, {P.statementOf(F)}, "efq", {}); }
+    { vector<string> gs; for (auto& L : goal) gs.push_back(P.statementOf(L)); P.prune(gs); }
     // the proof as data (THE_PROOF, ADGlibGeoProof.cpp), written in LaTeX
     map<string, int> axIdx; for (size_t i = 0; i < AXIOMS.size(); i++) axIdx[AXIOMS[i].first] = (int)i;
     vector<string> used; set<string> usedSet;
     for (auto& st : P.steps) if (usedSet.insert(st.ax).second) used.push_back(st.ax);
     {
         function<PT(int)> pt = [&](int n) { PT r; r.s = P.nodes[n].f; if (!P.nodes[n].k.empty()) { r.atom = false; for (int c : P.nodes[n].k) r.a.push_back(pt(c)); } return r; };
-        auto fc = [&](const Lit& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int n : L.a) f.a.push_back(pt(n)); return f; };
+        auto fc = [&](const GroundLiteral& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int n : L.a) f.a.push_back(pt(n)); return f; };
         Proof& R = THE_PROOF; R = Proof(); R.name = CONJ.name;
         auto isH = [](const string& n) { return n.size() > 2 && n[0] == 'h' && n[1] == '_' && isdigit((unsigned char)n[2]); };
         for (int pass = 0; pass < 2; pass++)   // lemmas, then premises given as axioms h_NN (as in the input files)
             for (auto& n : used) if (axIdx.count(n) && isH(n) == (pass == 1)) {
                 PItem it; it.name = n; it.latex = latex::formula(AXIOMS[axIdx[n]].second); it.premise = pass == 1; itemOf(AXIOMS[axIdx[n]].second, it);
                 R.items.push_back(it); }
-        for (auto& [n, L] : hyps) { PItem it; it.name = n; it.latex = P.stmt(L) + "\\;"; it.premise = true; it.concl.push_back(fc(L)); R.items.push_back(it); }
+        for (auto& [n, L] : hyps) { PItem it; it.name = n; it.latex = P.statementOf(L) + "\\;"; it.premise = true; it.concl.push_back(fc(L)); R.items.push_back(it); }
         for (auto& n : P.axOrder) { PItem it; it.name = n; it.latex = P.axText[n]; R.items.push_back(it); }   // equality and substitution
         map<string, int> at; map<int, int> grp;   // grp: instance -> group
         for (auto& st : P.steps) {
-            PStep s; s.fact = fc(st.lit); s.ax = st.ax; contraInfo(P, st, s, pt);
+            PStep s; s.fact = fc(st.lit); s.ax = st.ax; contrapositiveStepInfo(P, st, s, pt);
             if (st.instId >= 0) { auto g = grp.find(st.instId);
                 if (g == grp.end()) { g = grp.emplace(st.instId, (int)R.groups.size()).first; R.groups.emplace_back(); for (auto& L : P.insts[st.instId].concl) R.groups.back().push_back(fc(L)); }
                 s.group = g->second; }
@@ -1709,7 +1709,7 @@ static bool GOAL_NEGATED = false;   // the conjecture was turned into a proof by
 
 // the instance of the lemma of the firing F in the proof builder P (elem: the term of an element): its premises and the
 // conclusion of the disjunct fired ($false for -1)
-static string firingInst(ProofBuilder& P, const function<int(int)>& elem, const Firing& F, Inst& I) {
+static string firingLemmaInstance(ProofBuilder& P, const function<int(int)>& elem, const Firing& F, LemmaInstance& I) {
     if (F.rule < 0 || F.rule >= (int)RULES.size()) return "firing without a rule";
     const Rule& R = RULES[F.rule]; if (R.axiom < 0) return "firing without an axiom";
     map<string, int> s;
@@ -1728,12 +1728,12 @@ static string firingInst(ProofBuilder& P, const function<int(int)>& elem, const 
         bool any = false; for (auto& q : ps) for (auto& a : q->args) unb(a, any);
         if (any) matchLits(P, ps, s, []() { return true; });
     }
-    I = Inst(); I.axiom = R.axiom; I.name = AXIOMS[R.axiom].first; bool ok2 = true;
+    I = LemmaInstance(); I.axiom = R.axiom; I.name = AXIOMS[R.axiom].first; bool ok2 = true;
     FormP c = f;
     if (f->kind == "imp") { groundLits(P, f->sub[0], s, I.prem, ok2); c = f->sub[1];
         while (c->kind == "all") { qv.insert(qv.end(), c->vars.begin(), c->vars.end()); c = c->sub[0]; }
         if (c->kind == "imp") { groundLits(P, c->sub[0], s, I.prem, ok2); c = c->sub[1]; } }
-    if (F.disj < 0) { Lit L; L.p = "$false"; I.concl = {L}; }   // a contradiction
+    if (F.disj < 0) { GroundLiteral L; L.p = "$false"; I.concl = {L}; }   // a contradiction
     else {
         vector<string> ev = outerEx;
         while (c->kind == "ex") { ev.insert(ev.end(), c->vars.begin(), c->vars.end()); c = c->sub[0]; }
@@ -1755,7 +1755,7 @@ static string firingInst(ProofBuilder& P, const function<int(int)>& elem, const 
 // has replayed the firings of the path from the root (a case's assumption as the step "$case"); a node with kids
 // proves the premises of the split instance, a leaf the goal (or $false). The steps of all nodes, in this order (the
 // kids after their parent), make THE_PROOF.
-struct TreeOut {
+struct ProofTree {
     struct RStep { ProofBuilder::Step st; Fc fact; vector<pair<string, PT>> inst; vector<Fc> gconcl; string gkey; PStep extra; };
     vector<RStep> steps; vector<PNode> nodes; vector<vector<string>> splitFrom;   // splitFrom: as statements
     vector<vector<Fc>> caseOf;                                 // the assumption of each node (a case)
@@ -1765,7 +1765,7 @@ struct TreeOut {
 
 // ---------------------------------------------------------------------------------------
 
-static string treeNode(ProofBuilder P, vector<int> enode, int n, bool skipAssumption, int out, TreeOut& T, const vector<Lit>& goal0) {
+static string buildProofTree(ProofBuilder P, vector<int> enode, int n, bool skipAssumption, int out, ProofTree& T, const vector<GroundLiteral>& goal0) {
     TNode& N = TREE[n];
     for (size_t i = 0; i < N.edefs.size(); i++) if (N.ebase + i < EDEF.size()) EDEF[N.ebase + i] = N.edefs[i];   // this path's elements
     if (enode.size() < EDEF.size()) enode.resize(EDEF.size(), -1);
@@ -1774,47 +1774,47 @@ static string treeNode(ProofBuilder P, vector<int> enode, int n, bool skipAssump
         if (e < 0 || e >= (int)EDEF.size()) return -1;
         if (enode[e] >= 0) return enode[e];
         const ElemDef& D = EDEF[e]; int x = -1;
-        if (D.kind == 0 || D.kind == 2) x = P.mk(D.name, {});
-        else if (D.kind == 1) { vector<int> k; for (int a : D.args) { int y = elem(a); if (y < 0) return -1; k.push_back(y); } x = P.mk(RELS[D.rel].name, k); }
+        if (D.kind == 0 || D.kind == 2) x = P.makeTerm(D.name, {});
+        else if (D.kind == 1) { vector<int> k; for (int a : D.args) { int y = elem(a); if (y < 0) return -1; k.push_back(y); } x = P.makeTerm(RELS[D.rel].name, k); }
         return enode[e] = x; };
     size_t base = P.steps.size();
     size_t own = N.kids.empty() ? N.end : TREE[N.kids[0]].begin;
     function<PT(int)> pt = [&](int x) { PT r; r.s = P.nodes[x].f; if (!P.nodes[x].k.empty()) { r.atom = false; for (int c : P.nodes[x].k) r.a.push_back(pt(c)); } return r; };
-    auto fc = [&](const Lit& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); return f; };
+    auto fc = [&](const GroundLiteral& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); return f; };
     for (size_t i = N.begin; i < own; i++) {
-        Inst I; string e = firingInst(P, elem, FIRELOG[i], I); if (!e.empty()) return e;
+        LemmaInstance I; string e = firingLemmaInstance(P, elem, FIRELOG[i], I); if (!e.empty()) return e;
         if (i == N.begin && N.parent >= 0) {   // the assumption of the case
             if (skipAssumption) continue;
             I.name = "$case"; I.prem.clear(); I.subst.clear();
-            P.insts.push_back(I); int k = (int)P.insts.size() - 1; P.replay(k);
-            for (auto& L : I.concl) { P.emit(L, {}, "$case", {}, k); T.caseOf[out].push_back(fc(L)); }
+            P.insts.push_back(I); int k = (int)P.insts.size() - 1; P.replayFiring(k);
+            for (auto& L : I.concl) { P.emitStep(L, {}, "$case", {}, k); T.caseOf[out].push_back(fc(L)); }
             P.instDone.insert(k); continue; }
-        P.insts.push_back(I); P.replay((int)P.insts.size() - 1);
+        P.insts.push_back(I); P.replayFiring((int)P.insts.size() - 1);
     }
     auto take = [&](size_t from) {   // the new steps, as data
         for (auto& n : P.axOrder) if (!T.axText.count(n)) { T.axOrder.push_back(n); T.axText[n] = P.axText[n]; }
-        for (size_t i = from; i < P.steps.size(); i++) { auto& st = P.steps[i]; TreeOut::RStep r; r.st = st; r.fact = fc(st.lit);
+        for (size_t i = from; i < P.steps.size(); i++) { auto& st = P.steps[i]; ProofTree::RStep r; r.st = st; r.fact = fc(st.lit);
             for (auto& [x, m] : st.inst) r.inst.push_back({x, pt(m)});
             if (st.instId >= 0) { r.gkey = st.ax; for (auto& [x, m] : st.inst) r.gkey += " " + x + "=" + P.fmt(m, ",");
                 if (st.ax == "$case") r.gkey += " " + st.stmt;
                 for (auto& L : P.insts[st.instId].concl) r.gconcl.push_back(fc(L)); }
-            contraInfo(P, st, r.extra, pt);
+            contrapositiveStepInfo(P, st, r.extra, pt);
             T.nodes[out].steps.push_back((int)T.steps.size()); T.steps.push_back(r); } };
     if (N.bj >= 0) {   // closed by a case that did not need its assumption: that case's proof, here
-        take(base); return treeNode(P, enode, N.bj, true, out, T, goal0); }
+        take(base); return buildProofTree(P, enode, N.bj, true, out, T, goal0); }
     if (N.kids.empty()) {   // a leaf: the goal; after a contradiction, the goal by ex falso quodlibet
-        vector<Lit> goal = goal0;
-        if (HAS_GOAL_ALTS) { string e = proveGoalAlts(P, goal); if (!e.empty()) return e; }
-        for (auto& L : goal) { T.nodes[out].goal.push_back(fc(L)); T.goalStmt[out].push_back(P.stmt(L)); }
+        vector<GroundLiteral> goal = goal0;
+        if (HAS_GOAL_ALTS) { string e = proveGoalAlternatives(P, goal); if (!e.empty()) return e; }
+        for (auto& L : goal) { T.nodes[out].goal.push_back(fc(L)); T.goalStmt[out].push_back(P.statementOf(L)); }
         for (auto& L : goal) if (!P.proveLit(L, INT_MAX)) {
-            string e = P.err; Lit F; F.p = "$false";
+            string e = P.err; GroundLiteral F; F.p = "$false";
             if (P.byPred["$false"].empty() || !P.proveLit(F, INT_MAX)) return "extraction failed: " + e;
             P.useAxiom("efq", "\\bot \\Rightarrow A");
-            P.emit(L, {P.stmt(F)}, "efq", {}); }
+            P.emitStep(L, {P.statementOf(F)}, "efq", {}); }
         // keep only the new steps the goal depends on
         map<string, int> at; for (size_t i = base; i < P.steps.size(); i++) at[P.steps[i].stmt] = (int)i;
         vector<char> need(P.steps.size(), 0); vector<int> stk;
-        for (auto& L : goal) { auto it = at.find(P.stmt(L)); if (it != at.end()) stk.push_back(it->second); }
+        for (auto& L : goal) { auto it = at.find(P.statementOf(L)); if (it != at.end()) stk.push_back(it->second); }
         while (!stk.empty()) { int i = stk.back(); stk.pop_back(); if (need[i]) continue; need[i] = 1;
             for (auto& f : P.steps[i].from) { auto it = at.find(f); if (it != at.end()) stk.push_back(it->second); } }
         vector<ProofBuilder::Step> keep(P.steps.begin(), P.steps.begin() + base);
@@ -1822,18 +1822,18 @@ static string treeNode(ProofBuilder P, vector<int> enode, int n, bool skipAssump
         P.steps.swap(keep);
         take(base); return ""; }
     // a case split: the premises of the instance, then the kids
-    Inst I; { const Firing& F = FIRELOG[TREE[N.kids[0]].begin]; string e = firingInst(P, elem, F, I); if (!e.empty()) return e; }
+    LemmaInstance I; { const Firing& F = FIRELOG[TREE[N.kids[0]].begin]; string e = firingLemmaInstance(P, elem, F, I); if (!e.empty()) return e; }
     vector<string> from;
-    for (auto& L : I.prem) { if (!P.proveLit(L, INT_MAX)) return "split premise: " + P.err; from.push_back(P.stmt(L)); }
+    for (auto& L : I.prem) { if (!P.proveLit(L, INT_MAX)) return "split premise: " + P.err; from.push_back(P.statementOf(L)); }
     {   // the witnesses in the instance (e.g. an excluded middle without premises): their introduction first, by the
         // first instance on this path that concludes something about them without having them in its premises
         set<int> seen; string err;
         function<void(int)> intro = [&](int x) { if (!seen.insert(x).second) return;
             for (int c : P.nodes[x].k) intro(c);
             if (!P.nodes[x].k.empty()) return;
-            auto has = [&](const vector<Lit>& ls) { for (auto& L : ls) for (int a : L.a) { function<bool(int)> in = [&](int y) { if (y == x) return true; for (int c : P.nodes[y].k) if (in(c)) return true; return false; }; if (in(a)) return true; } return false; };
+            auto has = [&](const vector<GroundLiteral>& ls) { for (auto& L : ls) for (int a : L.a) { function<bool(int)> in = [&](int y) { if (y == x) return true; for (int c : P.nodes[y].k) if (in(c)) return true; return false; }; if (in(a)) return true; } return false; };
             for (size_t k = 0; k < P.insts.size(); k++) if (has(P.insts[k].concl) && !has(P.insts[k].prem) && !(P.insts[k].name.size() > 2 && P.insts[k].name[0] == 'h' && P.insts[k].name[1] == '_')) {
-                if (!P.proveInstance((int)k)) err = P.err; return; } };
+                if (!P.proveLemmaInstance((int)k)) err = P.err; return; } };
         for (auto& [v, x] : I.subst) intro(x);
         if (!err.empty()) return "split witness: " + err; }
     take(base);
@@ -1843,7 +1843,7 @@ static string treeNode(ProofBuilder P, vector<int> enode, int n, bool skipAssump
         int o = (int)T.nodes.size(); T.nodes.emplace_back(); T.splitFrom.emplace_back(); T.caseOf.emplace_back(); T.nodes[out].kids.push_back(o);
         // the case: the conclusion of the kid's first firing
         TNode& K = TREE[k]; if (K.begin >= FIRELOG.size() || FIRELOG[K.begin].rule != FIRELOG[TREE[N.kids[0]].begin].rule) return "a case without its assumption";
-        string e = treeNode(P, enode, k, false, o, T, goal0); if (!e.empty()) return e;
+        string e = buildProofTree(P, enode, k, false, o, T, goal0); if (!e.empty()) return e;
         // (restore this node's elements for the next kid)
         for (size_t i = 0; i < N.edefs.size(); i++) if (N.ebase + i < EDEF.size()) EDEF[N.ebase + i] = N.edefs[i];
     }
@@ -1854,10 +1854,10 @@ static string treeNode(ProofBuilder P, vector<int> enode, int n, bool skipAssump
 // ---------------------------------------------------------------------------------------
 
 // the extracted tree, simplified bottom up: a step is kept only if a later step on its path, a split's premises, a
-// leaf's goal or a kept fact naming a witness (its introduction) needs it; a split one of whose cases does not use its
+// leaf's goal or a kept fact naming a findWitness (its introduction) needs it; a split one of whose cases does not use its
 // assumption is replaced by that case's proof. Returns the statements a node needs from its ancestors ("c:" + a witness
 // whose introduction is needed); caseUsed: whether the node's own case assumption is used.
-static set<string> pruneTree(TreeOut& T, int o, bool& caseUsed, const map<string, const Fc*>& factOf) {
+static set<string> pruneProofTree(ProofTree& T, int o, bool& caseUsed, const map<string, const Fc*>& factOf) {
     auto consts = [](const Fc& f, set<string>& out) { function<void(const PT&)> go = [&](const PT& t) {
             if (t.atom) { if (t.s.rfind("w_", 0) == 0) out.insert("c:" + t.s); } else for (auto& a : t.a) go(a); };
         for (auto& a : f.a) go(a); };
@@ -1884,7 +1884,7 @@ static set<string> pruneTree(TreeOut& T, int o, bool& caseUsed, const map<string
         walk(nd.steps, nd.steps.size(), N);
         return N; }
     vector<set<string>> kn; vector<char> used;
-    for (int k : nd.kids) { bool u = false; kn.push_back(pruneTree(T, k, u, factOf)); used.push_back(u); }
+    for (int k : nd.kids) { bool u = false; kn.push_back(pruneProofTree(T, k, u, factOf)); used.push_back(u); }
     function<size_t(int)> size = [&](int x) { size_t r = T.nodes[x].steps.size(); for (int c : T.nodes[x].kids) r += size(c); return r; };
     int best = -1;
     for (size_t i = 0; i < nd.kids.size(); i++) if (!used[i] && (best < 0 || size(nd.kids[i]) < size(nd.kids[best]))) best = (int)i;
@@ -1897,8 +1897,8 @@ static set<string> pruneTree(TreeOut& T, int o, bool& caseUsed, const map<string
         N = kn[best];
     } else {
         // a step derived the same way in two or more cases, from facts known before the split: derived once, before it
-        auto wits = [&](const TreeOut::RStep& r) { set<string> c; consts(r.fact, c); for (auto& [x, t] : r.inst) { Fc f; f.a.push_back(t); consts(f, c); } return c; };
-        auto sig = [&](const TreeOut::RStep& r) { string g = r.st.stmt + "|" + r.st.ax; for (auto& f : r.st.from) g += "|" + f; return g; };
+        auto wits = [&](const ProofTree::RStep& r) { set<string> c; consts(r.fact, c); for (auto& [x, t] : r.inst) { Fc f; f.a.push_back(t); consts(f, c); } return c; };
+        auto stepKey = [&](const ProofTree::RStep& r) { string g = r.st.stmt + "|" + r.st.ax; for (auto& f : r.st.from) g += "|" + f; return g; };
         vector<map<string, vector<int>>> hoistable(nd.kids.size());   // per kid: signature -> the step, with its hoistable dependencies (in order)
         for (size_t i = 0; i < nd.kids.size(); i++) {
             const PNode& K = T.nodes[nd.kids[i]];
@@ -1911,7 +1911,7 @@ static set<string> pruneTree(TreeOut& T, int o, bool& caseUsed, const map<string
                 for (auto& c : wits(r)) if (introduced.count(c) && !fromC.count(c)) ok = false;
                 inKid.insert(r.st.stmt);
                 set<string> fc; consts(r.fact, fc); bool intro = false; for (auto& c : fc) if (!fromC.count(c)) intro = true;
-                if (ok) { chain.push_back(si); chainOf[r.st.stmt] = chain; hoistable[i][sig(r)] = chain; }
+                if (ok) { chain.push_back(si); chainOf[r.st.stmt] = chain; hoistable[i][stepKey(r)] = chain; }
                 else if (intro) for (auto& c : fc) if (!fromC.count(c)) introduced.insert(c); } }
         map<string, int> count; for (auto& h : hoistable) for (auto& [g, c] : h) count[g]++;
         vector<int> up; set<string> upStmt;
@@ -1935,16 +1935,16 @@ static set<string> pruneTree(TreeOut& T, int o, bool& caseUsed, const map<string
 
 // ---------------------------------------------------------------------------------------
 
-static string writeProof0(State& S);
+static string extractProofFromFirings(State& S);
 
 // returns an error message, or "" when the proof was written; with equality given as a predicate (EQ_GIVEN), in terms
 // of its axioms: = (and not__eq) written as the predicate
 static string writeProof(State& S) {
     EQ_GIVEN.err.clear();
-    if (EQ_GIVEN.on) {   // the given axioms dropped by eqDetect: lemmas of the proof
+    if (EQ_GIVEN.on) {   // the given axioms dropped by detectEqualityPredicate: lemmas of the proof
         set<string> have; for (auto& a : AXIOMS) have.insert(a.first);
         for (auto& [n, f] : EQ_GIVEN.original) if (!have.count(n)) AXIOMS.push_back({n, f}); }
-    string e = writeProof0(S);
+    string e = extractProofFromFirings(S);
     if (e.empty() && !EQ_GIVEN.err.empty()) { HAVE_PROOF = false; return EQ_GIVEN.err; }
     if (e.empty() && !PART_OF.empty()) {   // a part of a conjunction of equations: the given axiom (all its conjuncts)
         Proof& R = THE_PROOF; set<string> have; vector<PItem> items;
@@ -1969,7 +1969,7 @@ static string writeProof(State& S) {
 
 // ---------------------------------------------------------------------------------------
 
-static string writeProof0(State& /*S*/) {
+static string extractProofFromFirings(State& /*S*/) {
     bool ownExport = PROOF_EXPORT && !OPT_PROOF_FILE.empty();   // the caller's own exports: proofs without case splits only
     if (GOAL_NEGATED && ownExport) return "proofs by contradiction are not supported yet";
     if (TREE[0].kids.size() && ownExport) return "case splits are not supported yet";
@@ -1978,16 +1978,16 @@ static string writeProof0(State& /*S*/) {
         if (e < 0 || e >= (int)EDEF.size()) return -1;
         if (enode[e] >= 0) return enode[e];
         const ElemDef& D = EDEF[e]; int n = -1;
-        if (D.kind == 0 || D.kind == 2) n = P.mk(D.name, {});
-        else if (D.kind == 1) { vector<int> k; for (int a : D.args) { int x = elem(a); if (x < 0) return -1; k.push_back(x); } n = P.mk(RELS[D.rel].name, k); }
+        if (D.kind == 0 || D.kind == 2) n = P.makeTerm(D.name, {});
+        else if (D.kind == 1) { vector<int> k; for (int a : D.args) { int x = elem(a); if (x < 0) return -1; k.push_back(x); } n = P.makeTerm(RELS[D.rel].name, k); }
         return enode[e] = n; };
-    map<string, int> cs; for (auto& v : CONJ.vars) { string l = v; for (auto& c : l) c = (char)tolower(c); cs[v] = P.mk("p_" + l, {}); }
+    map<string, int> cs; for (auto& v : CONJ.vars) { string l = v; for (auto& c : l) c = (char)tolower(c); cs[v] = P.makeTerm("p_" + l, {}); }
     bool ok = true;
     // the premises (h_00, ...)
-    vector<pair<string, Lit>> hyps;
-    for (auto& p : CONJ.prem) { vector<Lit> ls; groundLits(P, p, cs, ls, ok);
+    vector<pair<string, GroundLiteral>> hyps;
+    for (auto& p : CONJ.prem) { vector<GroundLiteral> ls; groundLits(P, p, cs, ls, ok);
         for (auto& L : ls) { char b[16]; snprintf(b, sizeof b, "h_%02d", (int)hyps.size()); hyps.push_back({b, L});
-            Inst I; I.name = b; I.concl = {L}; P.insts.push_back(I); P.replay((int)P.insts.size() - 1); } }
+            LemmaInstance I; I.name = b; I.concl = {L}; P.insts.push_back(I); P.replayFiring((int)P.insts.size() - 1); } }
     // a disjunctive goal with $true or $false disjuncts: $true makes the goal trivial, $false disjuncts are dropped
     FormP g = CONJ.goal;
     if (g && g->kind == "or") {
@@ -1997,10 +1997,10 @@ static string writeProof0(State& /*S*/) {
         else if (ds.size() == 1) g = ds[0];
         else if (ds.empty()) { g = make_shared<Formula>(*g); g->kind = "false"; g->sub.clear(); } }
     if (!ok) return "unsupported premises";
-    vector<Lit> goal; groundLits(P, g, cs, goal, ok);
+    vector<GroundLiteral> goal; groundLits(P, g, cs, goal, ok);
     HAS_GOAL_ALTS = false; GOAL_ALTS.clear();
     if (!ok) {   // disjunctions or existentials: proved by an alternative that holds
-        goal.clear(); if (!g || !goalAlts(g, GOAL_ALTS)) return "unsupported goal";
+        goal.clear(); if (!g || !goalAlternatives(g, GOAL_ALTS)) return "unsupported goal";
         HAS_GOAL_ALTS = true; GOAL_CONSTS = cs; }
     for (auto& L : goal) for (int n : L.a) P.addTerm(n);
     auto negGoal = [&]() {   // the negated goal: the last premise (contrapositives)
@@ -2011,8 +2011,8 @@ static string writeProof0(State& /*S*/) {
         THE_PROOF.negGoal = true; THE_PROOF.negHyp = f; };
     if (TREE[0].kids.empty()) {   // a proof without case splits: the firings in order
         for (auto& F : FIRELOG) {
-            Inst I; string e = firingInst(P, elem, F, I); if (!e.empty()) return e;
-            P.insts.push_back(I); P.replay((int)P.insts.size() - 1);
+            LemmaInstance I; string e = firingLemmaInstance(P, elem, F, I); if (!e.empty()) return e;
+            P.insts.push_back(I); P.replayFiring((int)P.insts.size() - 1);
         }
         // the proof of the goal, written in LaTeX and Rocq
         string e = extractProof(P, hyps, goal);
@@ -2021,14 +2021,14 @@ static string writeProof0(State& /*S*/) {
     }
     // with case splits
     TREE[0].begin = 0;
-    TreeOut T; T.nodes.emplace_back(); T.splitFrom.emplace_back(); T.caseOf.emplace_back();
+    ProofTree T; T.nodes.emplace_back(); T.splitFrom.emplace_back(); T.caseOf.emplace_back();
     vector<ElemDef> saved = EDEF;
-    string e = treeNode(P, enode, 0, false, 0, T, goal);
+    string e = buildProofTree(P, enode, 0, false, 0, T, goal);
     EDEF = saved;
     if (!e.empty()) return e;
     {   // simplified
         map<string, const Fc*> factOf; for (auto& r : T.steps) factOf.emplace(r.st.stmt, &r.fact);
-        bool u = false; pruneTree(T, 0, u, factOf); }
+        bool u = false; pruneProofTree(T, 0, u, factOf); }
     Proof& R = THE_PROOF; R = Proof(); R.name = CONJ.name;
     map<string, int> axIdx; for (size_t i = 0; i < AXIOMS.size(); i++) axIdx[AXIOMS[i].first] = (int)i;
     vector<string> used; set<string> usedSet;
@@ -2042,7 +2042,7 @@ static string writeProof0(State& /*S*/) {
             R.items.push_back(it); }
     {   // the premises, and equality and substitution (as in extractProof)
         function<PT(int)> pt = [&](int x) { PT r; r.s = P.nodes[x].f; if (!P.nodes[x].k.empty()) { r.atom = false; for (int c : P.nodes[x].k) r.a.push_back(pt(c)); } return r; };
-        for (auto& [n, L] : hyps) { PItem it; it.name = n; it.latex = P.stmt(L) + "\\;"; it.premise = true; Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); it.concl.push_back(f); R.items.push_back(it); }
+        for (auto& [n, L] : hyps) { PItem it; it.name = n; it.latex = P.statementOf(L) + "\\;"; it.premise = true; Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); it.concl.push_back(f); R.items.push_back(it); }
         for (auto& n : T.axOrder) { PItem it; it.name = n; it.latex = T.axText[n]; R.items.push_back(it); }
         for (auto& L : goal) { Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); R.goal.push_back(f); }
     }
@@ -2126,46 +2126,46 @@ struct Sorts {
 
 // ------------------------------------------------------------------------------------------------------------------
 // Rule-shaped formulas: ! [X..] : (L1 & .. & Lk => M1 | .. | Mm), literals atoms, equations or their negations
-struct RShape { vector<string> vars; vector<FormP> prem, concl; };
+struct RuleShape { vector<string> vars; vector<FormP> prem, concl; };
 
 // ---------------------------------------------------------------------------------------
 
-static bool isLit(const FormP& f) { return f->kind == "atom" || f->kind == "eq" || (f->kind == "not" && (f->sub[0]->kind == "atom" || f->sub[0]->kind == "eq")); }
+static bool isLiteral(const FormP& f) { return f->kind == "atom" || f->kind == "eq" || (f->kind == "not" && (f->sub[0]->kind == "atom" || f->sub[0]->kind == "eq")); }
 
 // ---------------------------------------------------------------------------------------
 
-static bool ruleShape(const FormP& f0, RShape& r) {
-    FormP f = f0; r = RShape();
+static bool ruleShapeOf(const FormP& f0, RuleShape& r) {
+    FormP f = f0; r = RuleShape();
     while (f->kind == "all") { r.vars.insert(r.vars.end(), f->vars.begin(), f->vars.end()); f = f->sub[0]; }
     if (f->kind == "imp") { vector<FormP> ps; conjuncts(f->sub[0], ps);
-        for (auto& p : ps) { if (p->kind == "true") continue; if (!isLit(p)) return false; r.prem.push_back(p); }
+        for (auto& p : ps) { if (p->kind == "true") continue; if (!isLiteral(p)) return false; r.prem.push_back(p); }
         f = f->sub[1]; while (f->kind == "all") { r.vars.insert(r.vars.end(), f->vars.begin(), f->vars.end()); f = f->sub[0]; } }
     if (f->kind == "false") return true;
     vector<FormP> ds; if (f->kind == "or") ds = f->sub; else ds = {f};
-    for (auto& d : ds) { if (d->kind == "false") continue; if (!isLit(d)) return false; r.concl.push_back(d); }
+    for (auto& d : ds) { if (d->kind == "false") continue; if (!isLiteral(d)) return false; r.concl.push_back(d); }
     return true;
 }
 
 // ---------------------------------------------------------------------------------------
 
-static void contraInfo(ProofBuilder& P, const ProofBuilder::Step& st, PStep& s, const function<PT(int)>& pt) {
+static void contrapositiveStepInfo(ProofBuilder& P, const ProofBuilder::Step& st, PStep& s, const function<PT(int)>& pt) {
     size_t d = st.ax.size(); while (d > 0 && isdigit((unsigned char)st.ax[d - 1])) d--;   // <base>_cp<i>, <base>_cd<i>
     if (d == st.ax.size() || d < 4 || st.ax.compare(d - 3, 2, "_c") != 0 || (st.ax[d - 1] != 'p' && st.ax[d - 1] != 'd')) return;
     string baseName = st.ax.substr(0, d - 3);
     int b = -1; for (size_t i = 0; i < AXIOMS.size(); i++) if (AXIOMS[i].first == baseName) { b = (int)i; break; }
-    RShape r; if (b < 0 || !ruleShape(AXIOMS[b].second, r)) return;
+    RuleShape r; if (b < 0 || !ruleShapeOf(AXIOMS[b].second, r)) return;
     map<string, int> sub; for (auto& [x, n] : st.inst) sub[x] = n;
-    bool ok = true; vector<Lit> ps, cs;
+    bool ok = true; vector<GroundLiteral> ps, cs;
     for (auto& f : r.prem) groundLits(P, f, sub, ps, ok);
     for (auto& f : r.concl) groundLits(P, f, sub, cs, ok);
     if (!ok || ps.size() != r.prem.size() || cs.size() != r.concl.size()) return;
-    auto fc = [&](const Lit& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); return f; };
+    auto fc = [&](const GroundLiteral& L) { Fc f; f.p = L.eq ? "=" : L.p; for (int x : L.a) f.a.push_back(pt(x)); return f; };
     s.base = baseName; for (auto& L : ps) s.bPrem.push_back(fc(L)); for (auto& L : cs) s.bConcl.push_back(fc(L));
 }
 
 // ---------------------------------------------------------------------------------------
 
-static string termKey(const TermP& t) { string s = t->name; if (!t->args.empty()) { s += "("; for (size_t i = 0; i < t->args.size(); i++) s += (i ? "," : "") + termKey(t->args[i]); s += ")"; } return s; }
+static string termText(const TermP& t) { string s = t->name; if (!t->args.empty()) { s += "("; for (size_t i = 0; i < t->args.size(); i++) s += (i ? "," : "") + termText(t->args[i]); s += ")"; } return s; }
 
 // ---------------------------------------------------------------------------------------
 
@@ -2175,50 +2175,50 @@ static string termKey(const TermP& t) { string s = t->name; if (!t->args.empty()
 // at most one per sort) only if p is reflexive, symmetric and transitive by its axioms and every argument position of
 // sort s of every function and predicate has a substitution axiom. Then p is a congruence on s in every model (an
 // unsorted model is a sorted one with every sort the whole domain), and the quotient satisfies the same formulas.
-static void eqDetect(vector<Input>& in) {
+static void detectEqualityPredicate(vector<Input>& in) {
     Sorts so(in);
     map<string, int> fsyms, psyms;   // function / predicate symbols with arities
     function<void(const TermP&)> st = [&](const TermP& t) { if (!t->isVar && !t->args.empty()) fsyms[t->name] = (int)t->args.size(); for (auto& a : t->args) st(a); };
     function<void(const FormP&)> sf = [&](const FormP& f) { if (f->kind == "atom") psyms[f->pred] = (int)f->args.size(); for (auto& a : f->args) st(a); for (auto& s : f->sub) sf(s); };
     for (auto& x : in) sf(x.f);
-    vector<RShape> rs(in.size()); vector<char> shaped(in.size(), 0);
-    for (size_t i = 0; i < in.size(); i++) if (in[i].role != "conjecture") shaped[i] = ruleShape(in[i].f, rs[i]);
+    vector<RuleShape> rs(in.size()); vector<char> shaped(in.size(), 0);
+    for (size_t i = 0; i < in.size(); i++) if (in[i].role != "conjecture") shaped[i] = ruleShapeOf(in[i].f, rs[i]);
     // candidates: reflexive binary predicates whose two arguments have the same sort
     map<int, vector<string>> bySort;
     for (auto& [p, n] : psyms) { if (n != 2) continue; int s0 = so.of("P:" + p + "/2:0"); if (s0 < 0 || s0 != so.of("P:" + p + "/2:1")) continue;
         bool refl = false; for (size_t i = 0; i < in.size(); i++) if (shaped[i]) { auto& r = rs[i];
-            if (r.prem.empty() && r.concl.size() == 1 && r.concl[0]->kind == "atom" && r.concl[0]->pred == p && r.concl[0]->args[0]->isVar && termKey(r.concl[0]->args[0]) == termKey(r.concl[0]->args[1])) refl = true; }
+            if (r.prem.empty() && r.concl.size() == 1 && r.concl[0]->kind == "atom" && r.concl[0]->pred == p && r.concl[0]->args[0]->isVar && termText(r.concl[0]->args[0]) == termText(r.concl[0]->args[1])) refl = true; }
         if (refl) bySort[s0].push_back(p); }
     set<string> sel; for (auto& [s, ps] : bySort) if (ps.size() == 1) sel.insert(ps[0]);   // (two candidates on one sort: none)
     // validity of a rule for the predicates of sel as =: congruence closure over its terms, their premises as equations
-    auto valid = [&](const RShape& r, set<string>* cov) -> bool {
+    auto valid = [&](const RuleShape& r, set<string>* cov) -> bool {
         if (r.concl.size() != 1 || r.concl[0]->kind != "atom") return false;
         const FormP& c = r.concl[0]; vector<FormP> other;
         for (auto& q : r.prem) { if (q->kind != "atom") return false; if (!sel.count(q->pred)) { if (q->pred != c->pred) return false; other.push_back(q); } }
         map<string, string> par; map<string, TermP> node;
-        function<void(const TermP&)> add = [&](const TermP& t) { string k = termKey(t); if (!node.count(k)) { node[k] = t; par[k] = k; } for (auto& a : t->args) add(a); };
+        function<void(const TermP&)> add = [&](const TermP& t) { string k = termText(t); if (!node.count(k)) { node[k] = t; par[k] = k; } for (auto& a : t->args) add(a); };
         for (auto& q : r.prem) { for (auto& a : q->args) add(a); } for (auto& a : c->args) add(a);
         function<string(const string&)> fd = [&](const string& k) -> string { return par[k] == k ? k : par[k] = fd(par[k]); };
-        for (auto& q : r.prem) if (sel.count(q->pred)) par[fd(termKey(q->args[0]))] = fd(termKey(q->args[1]));
+        for (auto& q : r.prem) if (sel.count(q->pred)) par[fd(termText(q->args[0]))] = fd(termText(q->args[1]));
         for (bool ch = true; ch;) { ch = false;
             for (auto& [k1, t1] : node) for (auto& [k2, t2] : node) if (k1 < k2 && !t1->isVar && !t2->isVar && t1->name == t2->name && t1->args.size() == t2->args.size() && !t1->args.empty() && fd(k1) != fd(k2)) {
-                bool eq = true; for (size_t i = 0; i < t1->args.size(); i++) if (fd(termKey(t1->args[i])) != fd(termKey(t2->args[i]))) eq = false;
+                bool eq = true; for (size_t i = 0; i < t1->args.size(); i++) if (fd(termText(t1->args[i])) != fd(termText(t2->args[i]))) eq = false;
                 if (eq) { par[fd(k1)] = fd(k2); ch = true; } } }
-        auto same = [&](const TermP& a, const TermP& b) { return fd(termKey(a)) == fd(termKey(b)); };
+        auto same = [&](const TermP& a, const TermP& b) { return fd(termText(a)) == fd(termText(b)); };
         if (sel.count(c->pred)) {
             if (!same(c->args[0], c->args[1])) return false;
             if (cov) { auto& a = c->args[0]; auto& b = c->args[1];   // p(f(x..), f(y..)): the positions of f
                 if (!a->isVar && !b->isVar && a->name == b->name && a->args.size() == b->args.size())
-                    for (size_t i = 0; i < a->args.size(); i++) if (termKey(a->args[i]) != termKey(b->args[i])) cov->insert("F:" + a->name + "/" + to_string(a->args.size()) + ":" + to_string(i)); }
+                    for (size_t i = 0; i < a->args.size(); i++) if (termText(a->args[i]) != termText(b->args[i])) cov->insert("F:" + a->name + "/" + to_string(a->args.size()) + ":" + to_string(i)); }
             return true; }
         for (auto& q : other) { bool ok = q->args.size() == c->args.size();   // q(x..) & x = y .. => q(y..)
             for (size_t i = 0; ok && i < q->args.size(); i++) if (!same(q->args[i], c->args[i])) ok = false;
-            if (ok) { if (cov) for (size_t i = 0; i < q->args.size(); i++) if (termKey(q->args[i]) != termKey(c->args[i])) cov->insert("P:" + c->pred + "/" + to_string(c->args.size()) + ":" + to_string(i)); return true; } }
+            if (ok) { if (cov) for (size_t i = 0; i < q->args.size(); i++) if (termText(q->args[i]) != termText(c->args[i])) cov->insert("P:" + c->pred + "/" + to_string(c->args.size()) + ":" + to_string(i)); return true; } }
         return false;
     };
     // symmetric and transitive by the rules over p alone (tried on the elements a, b, c)
     auto equivalence = [&](const string& p) {
-        vector<RShape*> po;
+        vector<RuleShape*> po;
         for (size_t i = 0; i < in.size(); i++) if (shaped[i]) { auto& r = rs[i]; bool ok = r.concl.size() == 1 && r.concl[0]->kind == "atom" && r.concl[0]->pred == p && r.vars.size() <= 6;
             for (auto& q : r.prem) if (q->kind != "atom" || q->pred != p) ok = false;
             if (ok) { for (auto& q : r.prem) for (auto& a : q->args) if (!a->isVar) ok = false; for (auto& a : r.concl[0]->args) if (!a->isVar) ok = false; }
@@ -2253,7 +2253,7 @@ static void eqDetect(vector<Input>& in) {
     for (size_t i = 0; i < in.size(); i++) {
         bool drop = false;
         if (shaped[i]) { auto& r = rs[i];
-            if (r.prem.empty() && r.concl.size() == 1 && r.concl[0]->kind == "atom" && sel.count(r.concl[0]->pred) && termKey(r.concl[0]->args[0]) == termKey(r.concl[0]->args[1])) drop = true;
+            if (r.prem.empty() && r.concl.size() == 1 && r.concl[0]->kind == "atom" && sel.count(r.concl[0]->pred) && termText(r.concl[0]->args[0]) == termText(r.concl[0]->args[1])) drop = true;
             else if (valid(r, nullptr)) drop = true; }
         if (drop) { nd++;
             if (shaped[i]) { EqGivenAxiom A; A.name = in[i].name; A.vars = rs[i].vars; for (auto& q : rs[i].prem) A.prem.push_back(rp(q)); A.concl = rp(rs[i].concl[0]);
@@ -2268,13 +2268,13 @@ static void eqDetect(vector<Input>& in) {
 
 // ---------------------------------------------------------------------------------------
 
-// Proof by contradiction with contrapositives (for problems without a conjecture, e.g. cnf, and for those
+// Proof by contradiction with addContrapositives (for problems without a conjecture, e.g. cnf, and for those
 // with negation; disjunctions alone are split directly: shorter proofs):
 // the negated goal is assumed (a conjecture P => G with an atomic G becomes P & ~G => $false), and for every rule
 // L1 & .. & Lk => M1 | .. | Mm the rules "the other literals hold / are false => ~Li" and "=> Mj" are added (only if
 // range-restricted). Negated literals become atoms not__p (see negations), so forward chaining also
 // reasons backwards from the negated goal, as unit resolution does.
-static void contrapositives(vector<Input>& in, bool refutation) {
+static void addContrapositives(vector<Input>& in, bool refutation) {
     bool negation = false;   // negation somewhere (not so in ADGlib, where contrapositives would only cost)
     function<void(const FormP&)> nh = [&](const FormP& f) { if (f->kind == "not") negation = true; for (auto& s : f->sub) nh(s); };
     for (auto& x : in) nh(x.f);
@@ -2290,9 +2290,9 @@ static void contrapositives(vector<Input>& in, bool refutation) {
         FormP f = i; if (!vars.empty()) { auto a = make_shared<Formula>(); a->kind = "all"; a->vars = vars; a->sub = {i}; f = a; }
         x.f = f; GOAL_NEGATED = true; }
     vector<Input> add;
-    for (auto& x : in) { if (x.role == "conjecture") continue; RShape r; if (!ruleShape(x.f, r)) continue;
+    for (auto& x : in) { if (x.role == "conjecture") continue; RuleShape r; if (!ruleShapeOf(x.f, r)) continue;
         size_t k = r.prem.size(), m = r.concl.size(); if (k + m < 2 || k + m > 8) continue;
-        auto mk = [&](vector<FormP> ps, FormP c, const string& nm) {
+        auto addAxiomRule = [&](vector<FormP> ps, FormP c, const string& nm) {
             set<string> pv, cv; for (auto& p : ps) lv(p, pv); lv(c, cv);
             for (auto& v : cv) if (!pv.count(v)) return;   // not range-restricted
             auto a = make_shared<Formula>(); a->kind = "and"; a->sub = ps; auto i = make_shared<Formula>(); i->kind = "imp"; i->sub = {a, c};
@@ -2300,9 +2300,9 @@ static void contrapositives(vector<Input>& in, bool refutation) {
             if (!vs.empty()) { auto q = make_shared<Formula>(); q->kind = "all"; q->vars = vs; q->sub = {i}; f = q; }
             add.push_back({nm, "axiom", f}); };
         for (size_t i = 0; i < k; i++) { vector<FormP> ps; for (size_t j = 0; j < k; j++) if (j != i) ps.push_back(r.prem[j]); for (auto& c : r.concl) ps.push_back(neg(c));
-            if (!ps.empty()) mk(ps, neg(r.prem[i]), x.name + "_cp" + to_string(i)); }
+            if (!ps.empty()) addAxiomRule(ps, neg(r.prem[i]), x.name + "_cp" + to_string(i)); }
         if (m >= 2) for (size_t j = 0; j < m; j++) { vector<FormP> ps = r.prem; for (size_t l = 0; l < m; l++) if (l != j) ps.push_back(neg(r.concl[l]));
-            mk(ps, r.concl[j], x.name + "_cd" + to_string(j)); }
+            addAxiomRule(ps, r.concl[j], x.name + "_cd" + to_string(j)); }
     }
     in.insert(in.end(), add.begin(), add.end());
 }
@@ -2312,7 +2312,7 @@ static void contrapositives(vector<Input>& in, bool refutation) {
 // Negation: ~p(t..) becomes the atom not__p(t..), ~(s = t) the atom not__eq(s, t); for every negated
 // predicate the axioms p & not__p => $false and the excluded middle p | not__p (split only when nothing else is left)
 // are added. Any other negated formula ~F becomes F => $false.
-static void negations(vector<Input>& in) {
+static void encodeNegations(vector<Input>& in) {
     relId("$false", 0, false);   // so that its table exists from the start
     map<string, int> neg;   // negated predicate -> arity
     function<FormP(const FormP&)> nf = [&](const FormP& f) -> FormP {
@@ -2357,7 +2357,7 @@ static void negations(vector<Input>& in) {
 // symbols (constants are allowed), where distinct constants stay distinct elements: if every premise (and goal)
 // occurrence of p has a constant at some argument position where a Horn rule concluding p(..) has a variable, the rule
 // is needed only for those constants and is replaced by its instances. Repeated until nothing changes.
-static void demandSpecialize(vector<Input>& in) {
+static void specializeOnDemand(vector<Input>& in) {
     bool bad = false;
     function<void(const TermP&)> ct = [&](const TermP& u) { if (!u->isVar && !u->args.empty()) bad = true; for (auto& a : u->args) ct(a); };
     function<void(const FormP&)> cf = [&](const FormP& g) { if (g->kind == "eq") bad = true; for (auto& a : g->args) ct(a); for (auto& s : g->sub) cf(s); };
@@ -2468,7 +2468,7 @@ static bool loadConjecture(State& S, const vector<Input>& in, Sorts& sorts, vect
         addConclusion(pr, vm, conj);
         initTables(S);
         vector<int> b(pr.nvars, -1); for (size_t i = 0; i < vars.size(); i++) b[i] = gconst[i];
-        S.level = 1 << 20; fire(S, pr, b, pr.concl[0]); S.level = 1;
+        S.level = 1 << 20; fireIfNew(S, pr, b, pr.concl[0]); S.level = 1;
         if (pr.concl[0].isFalse) S.insertPred(relId("$false", 0, false), {});   // a premise $false: a contradiction
         // goal(s)
         Rule gr; gr.nvars = (int)vars.size(); map<string, int> gm = vm; CONCL_IGNORED = false; addConclusion(gr, gm, g);
@@ -2548,8 +2548,8 @@ static void assignSorts(State& S, Sorts& sorts) {
 
 // the rules before the search: premise templates, the first level, postponement bounds
 static void prepareRules(State& S) {
-    buildTemplates();
-    createLevel(S, 1);
+    buildPremiseTemplates();
+    createTermsUpToWeight(S, 1);
     // Postponement. A conclusion term f(..) heavier than the level cannot exist yet unless the problem itself has an
     // f-term at least as heavy; until the level reaches the lower bound of such a term, every firing of the rule would be
     // blocked, so the rule is not matched at all (and is matched in full once eligible). This only delays rules: the
@@ -2598,8 +2598,8 @@ static GeoResult proveOnce(vector<Input> in, const string& base, const GeoOption
     GeoResult res;
     bool refutation = true; for (auto& x : in) if (x.role == "conjecture") refutation = false;
     if (refutation) { auto fl = make_shared<Formula>(); fl->kind = "false"; in.push_back({"refutation", "conjecture", fl}); }   // no conjecture: derive $false
-    eqDetect(in); contrapositives(in, refutation);
-    negations(in); demandSpecialize(in);
+    detectEqualityPredicate(in); addContrapositives(in, refutation);
+    encodeNegations(in); specializeOnDemand(in);
     if (!OPT_FIG.empty() || OPT_FIGONLY) { res.figureError = makeFigure(in, base, o.figRules); if (OPT_FIGONLY) return res; }
     Sorts sorts(in);
     State S; vector<Goal> goals; vector<int> gconst;
