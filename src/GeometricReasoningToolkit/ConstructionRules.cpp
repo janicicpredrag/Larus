@@ -29,7 +29,7 @@ bool Rule::ReadFromCLAxiom(const pair<CLFormula,string> ax) {
         }
         else {
             // X = f(...) defines the point X; an equation between compound terms
-            // (e.g. full_angle(P,X,P,Y) = full_angle(Q,U,Q,V)) is an ordinary constraint
+            // (e.g. fullAngle(P,X,P,Y) = fullAngle(Q,U,Q,V)) is an ordinary constraint
             if (f.GetName() == EQ_NATIVE_NAME && !f.GetArg(0).IsCompound()) {
                 mDefs.Add(f);
                 mDefPoints.insert(f.GetArg(0).ToTPTPString());

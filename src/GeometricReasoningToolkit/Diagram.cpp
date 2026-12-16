@@ -488,7 +488,7 @@ bool Diagram::VerifyConditions(const set<Fact> &ndgs) {
             double d1 = (A[0].x-A[1].x)*(A[2].x-A[1].x) + (A[0].y-A[1].y)*(A[2].y-A[1].y);
             double d2 = (A[3].x-A[4].x)*(A[5].x-A[4].x) + (A[3].y-A[4].y)*(A[5].y-A[4].y);
             if (!(d1*d2 > 0))
-                throw runtime_error("same_betweenness not met!");
+                throw runtime_error("sameBetweenness not met!");
 
         } else if (it->GetName() == SAME_ORIENTATION) {
             double s1 = (A[1].x-A[0].x)*(A[2].y-A[0].y) - (A[1].y-A[0].y)*(A[2].x-A[0].x);

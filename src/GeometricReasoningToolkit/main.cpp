@@ -42,9 +42,9 @@ static vector<string> FactArgs(const Fact& f) {
     return x;
 }
 
-static string TermWords(const string& t) {   // full_angle(A,B,C,D) -> \angle[AB,CD], ratio(length(A,B),length(C,D)) -> AB/CD
+static string TermWords(const string& t) {   // fullAngle(A,B,C,D) -> \angle[AB,CD], ratio(length(A,B),length(C,D)) -> AB/CD
     smatch m;
-    if (regex_match(t, m, regex(R"(full_angle\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))")))
+    if (regex_match(t, m, regex(R"(fullAngle\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))")))
         return "\\angle[" + m[1].str() + m[2].str() + "," + m[3].str() + m[4].str() + "]";
     if (regex_match(t, m, regex(R"(deg_(\d+))")))           // deg_30 -> 30^\circ
         return m[1].str() + "^\\circ";

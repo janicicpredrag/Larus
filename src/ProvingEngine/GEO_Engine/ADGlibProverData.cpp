@@ -13,7 +13,7 @@ const std::map<std::string, std::string> &RuleFiles() {
 % --- Triangle and quadrilateral definitions ---
 
 fof(triangle1, axiom, ![A,B,C] : ((triangleNdg(A,B,C) ) =>  ~collinear(A,B,C))).
-fof(isosceles1, axiom, ![A,B,C] : ((isosceles(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
+fof(isosceles1, axiom, ![A,B,C] : ((isoscelesStrict(A,B,C) ) => (~collinear(A,B,C) & congruent(A,B,B,C)))).
 fof(quadrilateral1, axiom, ![A,B,C,D] : ((quadrilateral(A,B,C,D) ) => (~collinear(A,B,C) & ~collinear(B,C,D) &
     ~collinear(C,D,A) & ~collinear(D,A,B) & oppositeSides(A,C,B,D) & oppositeSides(B,D,A,C)))). 
 fof(parallelogram1, axiom, ![A,B,C,D] : ((parallelogram(A,B,C,D) ) => (
@@ -77,16 +77,16 @@ fof(signed_ratio_one, axiom, ![A,B,C,D] : ((signedRatio(A,B,C,D) = one) => (para
 % 2026-12-06: full-angle equations are matched in all their equivalent forms (symmetries.p), so each rule
 % below is written in one form only; the first rule that matches some form is applied
 % equal base angles: the apex is on the perpendicular bisector (X not on PQ)
-fof(full_angle_isosceles, axiom, ![P,Q,X] : ((full_angle(P,X,P,Q) = full_angle(Q,P,Q,X)) =>
+fof(full_angle_isosceles, axiom, ![P,Q,X] : ((fullAngle(P,X,P,Q) = fullAngle(Q,P,Q,X)) =>
     (congruent(X,P,X,Q) & full_angle_eq(P,X,P,Q,Q,P,Q,X)))).
 % inscribed angles over the same chord PQ: X, P, Q, R are concyclic
-fof(full_angle_inscribed, axiom, ![P,Q,R,X] : ((full_angle(X,P,X,Q) = full_angle(R,P,R,Q)) =>
+fof(full_angle_inscribed, axiom, ![P,Q,R,X] : ((fullAngle(X,P,X,Q) = fullAngle(R,P,R,Q)) =>
     (concyclic(X,P,Q,R) & full_angle_eq(X,P,X,Q,R,P,R,Q)))).
 % an equation of full angles (directed, modulo 180): in vertex form, equal (unsigned) angles for the construction;
 % in any form, the equation itself as full_angle_eq, a condition checked in the diagram (an NDG)
-fof(full_angle1, axiom, ![P,X,Y,Q,U,V] : ((full_angle(P,X,P,Y) = full_angle(Q,U,Q,V)) =>
+fof(full_angle1, axiom, ![P,X,Y,Q,U,V] : ((fullAngle(P,X,P,Y) = fullAngle(Q,U,Q,V)) =>
     (congruent_angles(X,P,Y,U,Q,V) & full_angle_eq(P,X,P,Y,Q,U,Q,V)))).
-fof(full_angle2, axiom, ![A,B,C,D,E,F,G,H] : ((full_angle(A,B,C,D) = full_angle(E,F,G,H)) =>
+fof(full_angle2, axiom, ![A,B,C,D,E,F,G,H] : ((fullAngle(A,B,C,D) = fullAngle(E,F,G,H)) =>
     (full_angle_eq(A,B,C,D,E,F,G,H)))).
 )GEOCLDATA"},
     {"construction_rules.p", R"GEOCLDATA(%*******************************************************************************
@@ -207,10 +207,10 @@ fof(inter_c_c2, axiom, ![A0,A1,A2,A3,A4] : ((inter_c_c(A0,A1,A2,A3,A4,A3) & A2 !
 
 % midpoint11f: removed 2026-12-08 (two premises; the toolkit applies only one-premise rules)
 
-% full_angle(A,B,C,D) = K with an angle constant K (deg_<n>): the missing point lies on a line at the angle K
-fof(angle_value1, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction(A,B,C,K)) => (on_line(D,C,X) & full_angle_val(A,B,C,D,K)))).
+% fullAngle(A,B,C,D) = K with an angle constant K (deg_<n>): the missing point lies on a line at the angle K
+fof(angle_value1, axiom, ![A,B,C,D,K,X] : ((fullAngle(A,B,C,D) = K & X = fun_rotate_direction(A,B,C,K)) => (on_line(D,C,X) & full_angle_val(A,B,C,D,K)))).
 % angle_value2: removed 2026-12-06 (a form of another rule, see symmetries.p)
-fof(angle_value3, axiom, ![A,B,C,D,K,X] : ((full_angle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,A,K)) => (on_line(B,A,X) & full_angle_val(A,B,C,D,K)))).
+fof(angle_value3, axiom, ![A,B,C,D,K,X] : ((fullAngle(A,B,C,D) = K & X = fun_rotate_direction_back(C,D,A,K)) => (on_line(B,A,X) & full_angle_val(A,B,C,D,K)))).
 % angle_value4: removed 2026-12-06 (a form of another rule, see symmetries.p)
 
 % ratio(length(A,B),length(C,D)) = K with a ratio constant K (r_<p>_<q>): the missing point lies on a circle
@@ -225,19 +225,19 @@ fof(ratio_value4, axiom, ![A,B,C,D,K,X] : ((ratio(length(A,B),length(C,D)) = K &
 % is applied, so a fact gives one result. The points of a fact are numbered from 0 in their order, inside
 % terms too; a permutation [p0,p1,...] puts point p_i of the fact at position i.
 
-% full_angle(A,B,C,D) = full_angle(E,F,G,H): directed angles (mod 180) between the lines AB, CD, EF, GH,
+% fullAngle(A,B,C,D) = fullAngle(E,F,G,H): directed angles (mod 180) between the lines AB, CD, EF, GH,
 % i.e. theta(AB) + theta(GH) = theta(CD) + theta(EF); 128 equivalent forms
-symmetry('full_angle=full_angle', [1,0,2,3,4,5,6,7]).   % line AB as BA
-symmetry('full_angle=full_angle', [0,1,3,2,4,5,6,7]).   % line CD as DC
-symmetry('full_angle=full_angle', [0,1,2,3,5,4,6,7]).   % line EF as FE
-symmetry('full_angle=full_angle', [0,1,2,3,4,5,7,6]).   % line GH as HG
-symmetry('full_angle=full_angle', [6,7,2,3,4,5,0,1]).   % AB and GH exchanged
-symmetry('full_angle=full_angle', [0,1,4,5,2,3,6,7]).   % CD and EF exchanged
-symmetry('full_angle=full_angle', [2,3,0,1,6,7,4,5]).   % angle(CD,AB) = angle(GH,EF)
+symmetry('fullAngle=fullAngle', [1,0,2,3,4,5,6,7]).   % line AB as BA
+symmetry('fullAngle=fullAngle', [0,1,3,2,4,5,6,7]).   % line CD as DC
+symmetry('fullAngle=fullAngle', [0,1,2,3,5,4,6,7]).   % line EF as FE
+symmetry('fullAngle=fullAngle', [0,1,2,3,4,5,7,6]).   % line GH as HG
+symmetry('fullAngle=fullAngle', [6,7,2,3,4,5,0,1]).   % AB and GH exchanged
+symmetry('fullAngle=fullAngle', [0,1,4,5,2,3,6,7]).   % CD and EF exchanged
+symmetry('fullAngle=fullAngle', [2,3,0,1,6,7,4,5]).   % angle(CD,AB) = angle(GH,EF)
 
-% full_angle(A,B,C,D) = K with an angle constant K: the lines AB and CD as unordered pairs; 4 forms
-symmetry('full_angle=_', [1,0,2,3,4]).
-symmetry('full_angle=_', [0,1,3,2,4]).
+% fullAngle(A,B,C,D) = K with an angle constant K: the lines AB and CD as unordered pairs; 4 forms
+symmetry('fullAngle=_', [1,0,2,3,4]).
+symmetry('fullAngle=_', [0,1,3,2,4]).
 
 % perpendicular(A,B,C,D): the lines AB and CD; 8 forms
 symmetry('perpendicular', [1,0,2,3]).
@@ -317,7 +317,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	   drawline A B
 	}
 
-	procedure draw_right_angle { A B C S } {
+	procedure draw_rightAngle { A B C S } {
 	   drawline A B
 	   drawline B C
 	}
@@ -347,7 +347,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	procedure draw_nnncollinear { A B C S } {
 	}
 
-	procedure draw_opposite_sides { X Y A B S } {
+	procedure draw_oppositeSides { X Y A B S } {
            drawline X Y 
            drawsegment A B
 	}
@@ -357,7 +357,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
            drawsegment A B
 	}
 
-	procedure draw_cong { A B C D S } {
+	procedure draw_congruent { A B C D S } {
 	   drawsegment A B
 	   drawsegment C D
 	}
@@ -366,7 +366,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	   drawsegment A B
 	}
 
-	procedure draw_congruent_triangles { A B C D E F S } {
+	procedure draw_congruentTriangles { A B C D E F S } {
 	   drawsegment A B 
 	   drawsegment B C
 	   drawsegment C A    
@@ -375,7 +375,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	   drawsegment F D
 	}
 
-	procedure draw_isosceles { A B C S } {
+	procedure draw_isoscelesStrict { A B C S } {
 	   drawsegment A B 
 	   drawsegment B C
 	   drawsegment C A    
@@ -420,7 +420,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	}
 	procedure draw_nonzero { X S } {
 	}
-	procedure draw_similar_triangles_directly { A B C D E F S } {
+	procedure draw_similarTrianglesDirectly { A B C D E F S } {
 	   drawsegment A B
 	   drawsegment B C
 	   drawsegment C A
@@ -428,23 +428,23 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	   drawsegment E F
 	   drawsegment F D
 	}
-	procedure draw_similar_triangles_oppositely { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_similarTrianglesOppositely { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_congruent_triangles_directly { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_congruentTrianglesDirectly { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_congruent_triangles_oppositely { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_congruentTrianglesOppositely { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_similar_triangles { A B C D E F S } {
-	   call draw_similar_triangles_directly { A B C D E F S }
+	procedure draw_similarTriangles { A B C D E F S } {
+	   call draw_similarTrianglesDirectly { A B C D E F S }
 	}
-	procedure draw_same_betweenness { A B C D E F S } {
+	procedure draw_sameBetweenness { A B C D E F S } {
 	   drawsegment A C
 	   drawsegment D F
 	}
-	procedure draw_between_non_strict { A B C S } {
+	procedure draw_betweenNonStrict { A B C S } {
 	   drawsegment A C
 	}
 	procedure draw_quadrilateral { A B C D S } {
@@ -459,7 +459,7 @@ fof(pair_par_line, axiom, ![X,P,Q,B,C,O] : ((collinear(X,B,C) & parallel(P,Q,B,C
 	procedure draw_rectangle { A B C D S } {
 	   call draw_parallelogram { A B C D S }
 	}
-	procedure draw_same_side { X Y A B S } {
+	procedure draw_sameSide { X Y A B S } {
 	   drawline X Y
 	}
 	procedure draw_not_opposite_sides { X Y A B S } {
