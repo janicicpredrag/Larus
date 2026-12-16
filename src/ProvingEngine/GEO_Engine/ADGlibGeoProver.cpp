@@ -52,6 +52,9 @@ static int OPT_CAP0 = 8, OPT_CAPSTEP = 2;   // iterative deepening over the leve
 static bool SPLIT_USED = false;
 static const int NEVER = 1 << 29;
 static long OPT_MAXEL = 3000000;
+// a rule whose matching in a round exceeds its binding bound is deferred to the next level (after everything else at
+// this level), with the bound multiplied by BIND_GROWTH; past BIND_MAX: ResourceOut
+static const long BIND_FIRST = 10000, BIND_MAX = 20000000, BIND_GROWTH = 4;
 string OPT_FIG; static bool OPT_FIGONLY = false;
 static chrono::steady_clock::time_point T0;
 
@@ -389,37 +392,68 @@ static void addEquationAxiom(const string& name, const TermP& s, const TermP& t)
 
 // ---------------------------------------------------------------------------------------
 
-static void addEquationAxiom0(const string& name, const TermP& s, const TermP& t) {
+// the triggers of an equation s = t over the variables vars: the alternatives (each a list of premises "u exists"
+// that bind all of vars), or none (no term binds them all)
+static vector<vector<FormP>> equationTriggers(const TermP& s, const TermP& t, const set<string>& all) {
     set<string> vs, vt; varsOf(s, vs); varsOf(t, vt);
-    set<string> all = vs; all.insert(vt.begin(), vt.end());
-    auto eqf = make_shared<Formula>(); eqf->kind = "eq"; eqf->args = {s, t};
     auto existsAtom = [](const TermP& u) {   // premise "u exists": u = u
         auto f = make_shared<Formula>(); f->kind = "eq"; f->args = {u, u}; return f; };
-    if (all.empty()) { addRule(name, {}, eqf); return; }
-    bool sAll = (vs == all) && !s->isVar, tAll = (vt == all) && !t->isVar;
-    if (sAll && !t->isVar && isSubterm(t, s)) { addRule(name, {existsAtom(s)}, eqf); return; }
-    if (tAll && !s->isVar && isSubterm(s, t)) { addRule(name, {existsAtom(t)}, eqf); return; }
-    if (sAll && tAll) { addRule(name + "@1", {existsAtom(s)}, eqf); addRule(name + "@2", {existsAtom(t)}, eqf); return; }
-    if (sAll || tAll) {
-        const TermP& big = sAll ? s : t;
-        // cover the variables with maximal proper subterms of `big`
-        vector<TermP> subs; for (auto& a : big->args) subterms(a, subs);
-        vector<pair<set<string>, TermP>> cand;
-        for (auto& u : subs) { set<string> v; varsOf(u, v); if (!v.empty()) cand.push_back({v, u}); }
-        set<string> covered; vector<FormP> trig;
-        while (covered != all) {
-            int best = -1; size_t bestGain = 0;
-            for (size_t i = 0; i < cand.size(); i++) {
-                size_t g = 0; for (auto& v : cand[i].first) if (!covered.count(v)) g++;
-                if (g > bestGain) { bestGain = g; best = (int)i; }
-            }
-            if (best < 0) break;
-            covered.insert(cand[best].first.begin(), cand[best].first.end()); trig.push_back(existsAtom(cand[best].second));
+    auto covers = [&](const set<string>& v) { for (auto& x : all) if (!v.count(x)) return false; return true; };
+    bool sAll = covers(vs) && !s->isVar, tAll = covers(vt) && !t->isVar;
+    if (sAll && !t->isVar && isSubterm(t, s)) return {{existsAtom(s)}};
+    if (tAll && !s->isVar && isSubterm(s, t)) return {{existsAtom(t)}};
+    if (sAll && tAll) return {{existsAtom(s)}, {existsAtom(t)}};
+    if (!sAll && !tAll) return {};
+    const TermP& big = sAll ? s : t;
+    // cover the variables with maximal proper subterms of `big`
+    vector<TermP> subs; for (auto& a : big->args) subterms(a, subs);
+    vector<pair<set<string>, TermP>> cand;
+    for (auto& u : subs) { set<string> v; varsOf(u, v); if (!v.empty()) cand.push_back({v, u}); }
+    set<string> covered; vector<FormP> trig;
+    while (!covers(covered)) {
+        int best = -1; size_t bestGain = 0;
+        for (size_t i = 0; i < cand.size(); i++) {
+            size_t g = 0; for (auto& v : cand[i].first) if (all.count(v) && !covered.count(v)) g++;
+            if (g > bestGain) { bestGain = g; best = (int)i; }
         }
-        if (covered == all && trig.size() >= 1) { addRule(name, trig, eqf); return; }
-        addRule(name, {existsAtom(big)}, eqf); return;
+        if (best < 0) break;
+        covered.insert(cand[best].first.begin(), cand[best].first.end()); trig.push_back(existsAtom(cand[best].second));
     }
-    addRule(name, {}, eqf);   // domain enumeration
+    if (covers(covered) && trig.size() >= 1) return {trig};
+    return {{existsAtom(big)}};
+}
+
+static void addEquationAxiom0(const string& name, const TermP& s, const TermP& t) {
+    set<string> all; varsOf(s, all); varsOf(t, all);
+    auto eqf = make_shared<Formula>(); eqf->kind = "eq"; eqf->args = {s, t};
+    if (all.empty()) { addRule(name, {}, eqf); return; }
+    auto alts = equationTriggers(s, t, all);
+    if (alts.empty()) { addRule(name, {}, eqf); return; }   // domain enumeration
+    if (alts.size() == 1) { addRule(name, alts[0], eqf); return; }
+    for (size_t i = 0; i < alts.size(); i++) addRule(name + "@" + to_string(i + 1), alts[i], eqf);
+}
+
+// A conditional equation P1 & .. & Pn => s = t whose premises do not connect the variables of the equation (as
+// nonzero(X) & nonzero(Y) => ...) would match every combination of their instances: it also gets the triggers of
+// s = t (a term of the equation exists). As the guarded equations, it makes no templates of the term creation
+// (buildTemplates): incomplete, as they are. Returns false if the rule was not added this way.
+static bool addConditionalEquation(const string& name, const vector<FormP>& prem, const FormP& c) {
+    if (c->kind != "eq" || prem.empty()) return false;
+    set<string> all; varsOf(c->args[0], all); varsOf(c->args[1], all);
+    if (all.size() < 2) return false;
+    // the variables connected by the premises (union-find over the variables of each premise)
+    map<string, string> up; function<string(const string&)> find = [&](const string& x) {
+        if (!up.count(x)) up[x] = x; return up[x] == x ? x : up[x] = find(up[x]); };
+    for (auto& p : prem) { set<string> v; for (auto& a : p->args) varsOf(a, v);
+        for (auto& x : v) up[find(x)] = find(*v.begin()); }
+    set<string> comps; for (auto& x : all) comps.insert(find(x));
+    if (comps.size() < 2) return false;   // the premises join them: no cross product
+    auto alts = equationTriggers(c->args[0], c->args[1], all);
+    if (alts.empty()) return false;
+    for (size_t i = 0; i < alts.size(); i++) {
+        vector<FormP> p2 = prem; p2.insert(p2.end(), alts[i].begin(), alts[i].end());
+        ADDING_TRIGGER = true; addRule(alts.size() == 1 ? name : name + "@" + to_string(i + 1), p2, c); ADDING_TRIGGER = false; }
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -446,6 +480,7 @@ static void addAxiom(const string& name, FormP f) {
         if (c->kind == "imp") { vector<FormP> p2; conjuncts(c->sub[0], p2); prem.insert(prem.end(), p2.begin(), p2.end()); c = c->sub[1]; }
         bool ok = true; for (auto& p : prem) if (p->kind == "or" || p->kind == "ex" || p->kind == "not") ok = false;
         if (!ok) { return; }
+        if (addConditionalEquation(name, prem, c)) return;
         addRule(name, prem, c); return;
     }
     if (f->kind == "eq") { addEquationAxiom(name, f->args[0], f->args[1]); return; }
@@ -484,6 +519,8 @@ struct State {
     int level = 1;                                   // all well-sorted terms of weight <= level exist; firings needing heavier terms wait
     map<int, vector<pair<int, vector<int>>>> blocked; long nblocked = 0;   // weight needed -> (rule, binding)
     vector<char> postponed;                          // rules skipped because their conclusions are too heavy for the level
+    vector<int> deferLevel; vector<long> bindBound;  // rules deferred (too many bindings in a round): until this level, and their bound
+    bool guardTerms = false;                         // the terms of the guards of guarded rules are made too (TRIG_TEMPLATES)
     vector<Table> tables;
     vector<int> domain;                              // elements that domain variables range over
     int round = 0;
@@ -606,12 +643,12 @@ struct Matcher {
         }
         step(0);
     }
-    bool aborted = false; long steps = 0; vector<int> keyBuf;
+    bool aborted = false, overBound = false; long steps = 0, bound = BIND_MAX; vector<int> keyBuf;
     void step(size_t k) {
         if (aborted) return;
         if ((++steps & 0xFFFF) == 0 && elapsed() > OPT_TIME) { aborted = true; return; }
         if (k == order.size()) {
-            out.push_back(bind); if (out.size() > 20000000) aborted = true; return; }
+            out.push_back(bind); if ((long)out.size() > bound) aborted = overBound = true; return; }
         const Atom& A = R.prem[order[k]]; const Table& T = S.tables[A.rel];
         if (T.arity == 0) { if (T.size()) step(k + 1); return; }
         if (T.isFun) {   // all inputs bound: a direct lookup of the arguments, at most one tuple
@@ -830,6 +867,7 @@ static bool holds(State& S, const Rule& R, const vector<int>& b0, const Disjunct
     return true;
 }
 
+static size_t LAST_ELEMS = 0;   // the number of elements at the previous round (saturate)
 static uint64_t CLOSE_LAB = 0;   // the label of the last closure (goal or $false): the splits it depends on
 static bool goalHoldsL(State& S, const vector<Goal>& goals, const vector<int>& gconst);
 
@@ -881,7 +919,7 @@ static void block(State& S, int lvl, int ri, const vector<int>& b) {
 
 // Premise templates: for each function atom in the premises of a (non-trigger) rule, the function and, for each
 // argument, the function producing it within the same premises (-1: any element of the argument's sort).
-static vector<pair<int, vector<int>>> TEMPLATES;
+static vector<pair<int, vector<int>>> TEMPLATES, TRIG_TEMPLATES;   // TRIG_TEMPLATES: those only guarded rules need
 
 // ---------------------------------------------------------------------------------------
 
@@ -890,7 +928,7 @@ static vector<vector<Atom>> OPEN_GOAL_TERMS;   // terms of goals over existentia
 // ---------------------------------------------------------------------------------------
 
 static void buildTemplates() {
-    set<pair<int, vector<int>>> seen;
+    set<pair<int, vector<int>>> seen, trigSeen;
     for (auto& cr : OPEN_GOAL_TERMS) {   // e.g. ? [H] : rich(father(father(H))): the terms father(_), father(father(_))
         map<int, int> prod; for (auto& a : cr) if (!prod.count(a.a.back())) prod[a.a.back()] = a.rel;
         for (auto& a : cr) { vector<int> ps;
@@ -901,7 +939,7 @@ static void buildTemplates() {
     bool anyPlain = false; for (auto& R : RULES) if (!R.trigger) for (auto& a : R.prem) if (RELS[a.rel].isFun) anyPlain = true;
     bool useTrig = !anyPlain;
     for (auto& R : RULES) {
-        if (R.trigger && !useTrig) continue;
+        auto& into = R.trigger && !useTrig ? TRIG_TEMPLATES : TEMPLATES;   // (made once the search has nothing else to do)
         map<int, int> prod; for (auto& a : R.prem) if (RELS[a.rel].isFun && !prod.count(a.a.back())) prod[a.a.back()] = a.rel;
         for (size_t ai = 0; ai < R.prem.size(); ai++) { const Atom& a = R.prem[ai]; if (!RELS[a.rel].isFun) continue;
             vector<int> ps;   // producer of each argument; -1: any element of the sort; -2-j: the same variable as argument j
@@ -909,9 +947,13 @@ static void buildTemplates() {
                 int same = -1; for (size_t j = 0; j < i; j++) if (a.a[j] == a.a[i]) { same = (int)j; break; }
                 if (same >= 0) { ps.push_back(-2 - same); continue; }
                 auto it = prod.find(a.a[i]); ps.push_back(it == prod.end() ? -1 : it->second); }
-            if (seen.insert({a.rel, ps}).second) TEMPLATES.push_back({a.rel, ps});
+            if (&into == &TEMPLATES ? seen.insert({a.rel, ps}).second : !trigSeen.count({a.rel, ps}))
+                { if (&into != &TEMPLATES) trigSeen.insert({a.rel, ps}); into.push_back({a.rel, ps}); }
         }
     }
+    vector<pair<int, vector<int>>> trig;   // the guards' own templates: those that are not templates anyway
+    for (auto& t : TRIG_TEMPLATES) if (!seen.count(t)) trig.push_back(t);
+    TRIG_TEMPLATES.swap(trig);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -923,13 +965,15 @@ static long createLevel(State& S, int L) {
     for (int x = 0; x < (int)S.parent.size(); x++) if (S.find(x) == x && S.weight[x] <= L - 1) {
         if (S.esort[x] < 0) unsorted.push_back(x); else bySort[S.esort[x]].push_back(x); }
     long made = 0;
+    vector<pair<int, vector<int>>> templates = TEMPLATES;
+    if (S.guardTerms) templates.insert(templates.end(), TRIG_TEMPLATES.begin(), TRIG_TEMPLATES.end());
     map<int, vector<int>> outputs;   // function -> its existing values (representatives) of weight <= L - 1
-    for (auto& [r, ps] : TEMPLATES) for (int p : ps) if (p >= 0 && !outputs.count(p)) {   // values of producing functions
+    for (auto& [r, ps] : templates) for (int p : ps) if (p >= 0 && !outputs.count(p)) {   // values of producing functions
         Table& T = S.tables[p]; set<int> o;
         for (size_t k = 0; k < T.size(); k++) { int y = S.find(T.at(k, T.arity - 1)); if (S.weight[y] <= L - 1) o.insert(y); }
         outputs[p] = vector<int>(o.begin(), o.end());
     }
-    for (auto& tp : TEMPLATES) {
+    for (auto& tp : templates) {
         int r = tp.first; auto& ps = tp.second;   // C++17 lambdas cannot capture structured bindings
         int n = RELS[r].arity - 1; vector<vector<int>> cand(n); bool ok = true;
         for (int i = 0; i < n; i++) {
@@ -1019,7 +1063,7 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
         int deltaRound = S.round; S.round++;
         bool newDomain = S.domain.size() != lastDomain; lastDomain = S.domain.size();
         // the excluded middle ranges over all elements (also constants and terms), not only over the domain
-        static thread_local size_t lastElems = 0; bool newElems = S.parent.size() != lastElems; lastElems = S.parent.size();
+        bool newElems = S.parent.size() != LAST_ELEMS; LAST_ELEMS = S.parent.size();
         vector<int> allElems; if (!EM_NAMES.empty() || DOMALL) for (int e = 0; e < (int)S.parent.size(); e++) if (S.find(e) == e) allElems.push_back(e);
         vector<Pending> disj;
         size_t before = 0; for (auto& T : S.tables) before += T.size();
@@ -1028,14 +1072,20 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
             const Rule& R = RULES[ri]; CUR_RULE = (int)ri;
             vector<vector<int>> binds;
             if (S.postponed.size() < RULES.size()) S.postponed.resize(RULES.size(), 0);
+            if (S.deferLevel.size() < RULES.size()) { S.deferLevel.resize(RULES.size(), 0); S.bindBound.resize(RULES.size(), BIND_FIRST); }
+            if (S.deferLevel[ri] > S.level) { S.postponed[ri] = 1; continue; }   // deferred: too many bindings
             int dr = deltaRound;
             if (R.minCreateW > S.level) { S.postponed[ri] = 1; continue; }
             if (S.postponed[ri]) { S.postponed[ri] = 0; dr = 0; }   // now eligible: match in full once
             bool isEM = !EM_NAMES.empty() && EM_NAMES.count(R.name);
             if (isEM) continue;   // excluded-middle instances are chosen lazily, one per case split (findEM)
             if (R.prem.empty()) { if (dr == 0 || newDomain || (DOMALL && newElems)) binds.push_back(vector<int>(R.nvars, -1)); }
-            else { Matcher M(S, R, binds); for (size_t i = 0; i < R.prem.size(); i++) if (S.tables[R.prem[i].rel].maxStamp >= dr) M.run((int)i, dr);
-                if (M.aborted) return elapsed() > OPT_TIME ? TIMEOUT : RESOURCE; }
+            else { Matcher M(S, R, binds); M.bound = S.bindBound[ri];
+                for (size_t i = 0; i < R.prem.size(); i++) if (S.tables[R.prem[i].rel].maxStamp >= dr) M.run((int)i, dr);
+                if (M.overBound && S.bindBound[ri] < BIND_MAX && elapsed() <= OPT_TIME) {   // defer it, matched in full later
+                    S.bindBound[ri] = min(BIND_MAX, S.bindBound[ri] * BIND_GROWTH); S.deferLevel[ri] = S.level + 1; S.postponed[ri] = 1; continue; }
+                if (M.aborted) return elapsed() > OPT_TIME ? TIMEOUT : RESOURCE;
+                S.deferLevel[ri] = 0; }
             vector<vector<int>> all;
             for (auto& b : binds) {
                 // enumerate the domain for unbound conclusion variables
@@ -1144,7 +1194,12 @@ static Result saturate(State& S, const vector<Goal>& goals, const vector<int>& g
                     if ((++replay & 0xFFFF) == 0 && elapsed() > OPT_TIME) return TIMEOUT;
                     if (!holds(S, R, pd.second, R.concl[0])) block(S, fire(S, R, pd.second, R.concl[0]), pd.first, pd.second); }
             }
-            if (made == 0 && replay == 0 && S.blocked.empty() && S.disjPending.empty() && S.level > 64) return SATURATED;
+            if (made == 0 && replay == 0 && S.blocked.empty() && S.disjPending.empty() && S.level > 64) {
+                bool deferred = false; for (int d : S.deferLevel) if (d > 0) deferred = true;
+                if (deferred) continue;   // a deferred rule is matched at this level first
+                if (!S.guardTerms && !TRIG_TEMPLATES.empty()) {   // nothing else to do: the terms of the guards too (fairness)
+                    S.guardTerms = true; if (createLevel(S, S.level) > 0) continue; }
+                return SATURATED; }
             continue;
         }
     }
@@ -2433,9 +2488,44 @@ static bool loadConjecture(State& S, const vector<Input>& in, Sorts& sorts, vect
 
 // ---------------------------------------------------------------------------------------
 
-// the axioms (all but the conjecture) become rules
-static void addAxioms(const vector<Input>& in) {
-    for (auto& x : in) if (x.role != "conjecture") addAxiom(x.name, x.f);
+// the axioms (all but the conjecture) become rules; with sine > 0, only those selected by SInE (Hoder & Voronkov):
+// an axiom is triggered by its rarest symbols (occurrence count at most sine times the least count of its symbols);
+// starting from the symbols of the conjecture (and of the hypotheses, always kept), the axioms triggered by a selected
+// symbol are selected, and their symbols too, for sineDepth steps (0: until the fixpoint). Incomplete.
+static void addAxioms(const vector<Input>& in, double sine, int sineDepth) {
+    vector<char> sel(in.size(), sine <= 0);
+    if (sine > 0) {
+        vector<set<string>> sy(in.size()); map<string, int> occ; set<string> D;
+        function<void(const TermP&, set<string>&)> ts = [&](const TermP& u, set<string>& s) {
+            if (u->isVar) return; s.insert(u->name); for (auto& v : u->args) ts(v, s); };
+        function<void(const FormP&, set<string>&)> fs = [&](const FormP& f, set<string>& s) {
+            if (f->kind == "atom") s.insert(f->pred);
+            for (auto& u : f->args) ts(u, s);
+            for (auto& g : f->sub) fs(g, s); };
+        for (size_t i = 0; i < in.size(); i++) {
+            fs(in[i].f, sy[i]);
+            if (in[i].role == "conjecture" || in[i].role == "hypothesis") { sel[i] = 1; D.insert(sy[i].begin(), sy[i].end()); }
+            else for (auto& s : sy[i]) occ[s]++;
+        }
+        map<string, vector<int>> trig;
+        for (size_t i = 0; i < in.size(); i++) if (!sel[i]) {
+            if (sy[i].empty()) { sel[i] = 1; continue; }
+            int mn = INT_MAX; for (auto& s : sy[i]) mn = min(mn, occ[s]);
+            for (auto& s : sy[i]) if (occ[s] <= sine * mn) trig[s].push_back((int)i);
+        }
+        set<string> frontier = D; int depth = 0;
+        while (!frontier.empty() && (sineDepth == 0 || depth < sineDepth)) {
+            set<string> nf;
+            for (auto& s : frontier) for (int i : trig[s]) if (!sel[i]) {
+                sel[i] = 1; for (auto& u : sy[i]) if (!D.count(u)) { D.insert(u); nf.insert(u); } }
+            frontier.swap(nf); depth++;
+        }
+        int n = 0, all = 0; for (size_t i = 0; i < in.size(); i++) if (in[i].role != "conjecture") { all++; n += sel[i]; }
+        cerr << "SInE (tolerance " << sine << "): " << n << " of " << all << " axioms selected" << endl;
+        if (getenv("GEO_SINE_DUMP")) for (size_t i = 0; i < in.size(); i++) if (in[i].role != "conjecture")
+            cerr << "SINE " << (sel[i] ? "in " : "out ") << in[i].name << endl;
+    }
+    for (size_t i = 0; i < in.size(); i++) if (in[i].role != "conjecture" && sel[i]) addAxiom(in[i].name, in[i].f);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -2500,8 +2590,8 @@ static Result search(State& S, vector<Goal>& goals, vector<int>& gconst) {
 
 // ---------------------------------------------------------------------------------------
 
-// The prover's entry point.
-GeoResult prove(vector<Input> in, const string& base, const GeoOptions& o) {
+// One run (the state is in global variables: resetRun before another run in the same process).
+static GeoResult proveOnce(vector<Input> in, const string& base, const GeoOptions& o) {
     T0 = chrono::steady_clock::now();
     OPT_TIME = o.timeLimit; OPT_PROOF = o.proof || !o.proofFile.empty(); OPT_PROOF_FILE = o.proofFile;
     OPT_FIG = o.figDir; OPT_FIGONLY = o.figOnly;
@@ -2517,7 +2607,7 @@ GeoResult prove(vector<Input> in, const string& base, const GeoOptions& o) {
     if (hasConj && S.domain.empty()) {   // the domain is not empty (proofs: the element DOMAIN_ELEMENT)
         int e = S.fresh(0); S.domain.push_back(e); initTables(S);
         if (OPT_PROOF) { ElemDef D; D.kind = 0; D.name = DOMAIN_ELEMENT; defElem(e, D); } }
-    addAxioms(in);
+    addAxioms(in, o.sine, o.sineDepth);
     initTables(S);   // premises may also be given as hypothesis/axiom ground facts (handled as rules without premises)
     if (!hasConj) { res.status = "Error: no conjecture"; return res; }
     if (GOAL_UNSUPPORTED) {   // the goal has a part the prover cannot express (e.g. <=>): no claim at all
@@ -2546,6 +2636,39 @@ GeoResult prove(vector<Input> in, const string& base, const GeoOptions& o) {
         if (!proofErr.empty()) fprintf(stderr, "proof: not written (%s)\n", proofErr.c_str());
     }
     return res;
+}
+
+// the state of a run back to its initial values (every global variable of this file and THE_PROOF)
+static void resetRun() {
+    SPLIT_USED = false; READ_CNF = false; RELS.clear(); RSORT.clear(); REL_ID.clear(); DOMALL = false; EM_NAMES.clear();
+    AXIOMS.clear(); CUR_AXIOM = -1; CUR_ABS.clear(); EDEF.clear(); FIRELOG.clear(); TREE.assign(1, TNode()); TCUR = 0;
+    ADDING_TRIGGER = false; RULES.clear(); CONCL_IGNORED = false; GOAL_UNSUPPORTED = false; PART_OF.clear();
+    TRACK_LAB = false; CUR_RULE = -1; FIRE_EXTRA = 0; LAST_ELEMS = 0; CLOSE_LAB = 0; TEMPLATES.clear(); TRIG_TEMPLATES.clear();
+    OPEN_GOAL_TERMS.clear(); EQ_GIVEN = decltype(EQ_GIVEN){}; GOAL_ALTS.clear(); HAS_GOAL_ALTS = false;
+    GOAL_CONSTS.clear(); CONJ = ConjInfo(); GOAL_NEGATED = false; THE_PROOF = Proof(); HAVE_PROOF = false;
+}
+
+static FormP copyOf(const FormP& f);
+static TermP copyOf(const TermP& t) {
+    auto u = make_shared<Term>(*t); for (auto& a : u->args) a = copyOf(a); return u; }
+static FormP copyOf(const FormP& f) {
+    auto g = make_shared<Formula>(*f); for (auto& a : g->args) a = copyOf(a); for (auto& h : g->sub) h = copyOf(h); return g; }
+
+// The prover's entry point: all the axioms; after ResourceOut or GaveUp (incomplete with fewer axioms or not),
+// the axioms selected by SInE with the tolerance o.sineFallback, in the remaining time (o.sine > 0: only SInE)
+GeoResult prove(vector<Input> in, const string& base, const GeoOptions& o) {
+    auto t0 = chrono::steady_clock::now();
+    vector<Input> again; for (auto& x : in) again.push_back({x.name, x.role, copyOf(x.f)});   // (a run changes its inputs)
+    GeoResult r = proveOnce(in, base, o);
+    if (o.sine > 0 || o.sineFallback <= 0 || o.figOnly || (r.status != "ResourceOut" && r.status != "GaveUp")) return r;
+    double left = o.timeLimit - chrono::duration<double>(chrono::steady_clock::now() - t0).count();
+    if (left < 1) return r;
+    cerr << r.status << " with all the axioms; SInE in the remaining " << left << " s" << endl;
+    GeoOptions o2 = o; o2.sine = o.sineFallback; o2.timeLimit = left; o2.figDir = "";   // (the figure is made)
+    resetRun();
+    GeoResult r2 = proveOnce(again, base, o2);
+    r2.seconds = chrono::duration<double>(chrono::steady_clock::now() - t0).count(); r2.figureError = r.figureError;
+    return r2;
 }
 
 }   // namespace adglibgeoprover

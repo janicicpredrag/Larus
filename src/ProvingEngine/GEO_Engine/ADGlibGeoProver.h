@@ -52,6 +52,10 @@ struct GeoOptions {
     string figDir;           // the figure of the premises is made in this folder ("": no figure)
     bool figOnly = false;    // only the figure
     FigRules figRules;       // needed for a figure
+    double sine = 0;         // SInE axiom selection: the tolerance (0: off, all the axioms; e.g. 3); incomplete
+    int sineDepth = 0;       // SInE: the number of selection steps (0: until the fixpoint)
+    double sineFallback = 3; // after ResourceOut or GaveUp with all the axioms: SInE with this tolerance in the
+                             // remaining time (0: no fallback; not with sine > 0)
 };
 struct GeoResult {
     string status;           // the SZS status: Theorem, GaveUp, Timeout, ResourceOut, Inappropriate, ... (figOnly: "")
