@@ -9,6 +9,7 @@
 #include "ProofExport/ProofExport2Isabelle.h"
 #include "ProofExport/ProofExport2LaTeX.h"
 #include "ProofExport/ProofExport2Text.h"
+#include "ProofExport/ProofExport2HTML.h"
 #include "ProvingEngine/STL_Engine/STL_ProvingEngine.h"
 #include "ProvingEngine/URSA_Engine/URSA_ProvingEngine.h"
 #include "ProvingEngine/SMT_Engine/SMT_ProvingEngine.h"
@@ -481,6 +482,16 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
         ex.SetPointConstants(GeoPointConstants(proof));
       string sFileName(OUTPUT_FOLDER + "PROOF" + fileName + to_string(nbAbducts) + ".tex");
       ex.ToFile(T, proof, sFileName, params);
+
+      if (params.mbHTML) {
+        ProofExport2HTML exhtml(fileName);
+        exhtml.SetCondensed(condensedText);
+        exhtml.SetIllustrations(illustrations);
+        if (params.mbADGlib && params.number_of_abducts == 0)
+          exhtml.SetGeometric(GeoPointConstants(proof));
+        string sFileNameHTML(OUTPUT_FOLDER + "PROOF" + fileName + to_string(nbAbducts) + ".html");
+        exhtml.ToFile(T, proof, sFileNameHTML, params);
+      }
 
       if (params.show){
          ProofExport2Text ex(fileName);

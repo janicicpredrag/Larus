@@ -118,6 +118,7 @@ typedef struct proverParams {
   bool mbNativeEQ = DEFAULT_NATIVE_EQ;
   bool mbNativeEQsub = DEFAULT_NATIVE_EQ_SUB;
   bool mbCoq = DEFAULT_COQ;
+  bool mbHTML = false;       // -html: the proof as an HTML page in proofs/
   bool mbCoqPlain = false;   // -vcoqplain: Rocq export without libraries
   bool mbADGlib = false;     // the conjecture includes ADGlib axioms (set by the reader)
   bool mbNoProof = false;    // -noproof: only proving, no proof files

@@ -52,6 +52,7 @@ SOURCES += src/main.cpp \
     src/import.cpp \
     src/ProofExport/ProofExport2Mizar.cpp \
     src/ProofExport/ProofExport2Text.cpp \
+    src/ProofExport/ProofExport2HTML.cpp \
     src/GeometricReasoningToolkit/Declarative2Procedural.cpp \
     src/hammering.cpp
     src/import.cpp
@@ -89,6 +90,7 @@ HEADERS += \
     src/common.h \
     src/ProofExport/ProofExport2Mizar.h \
     src/ProofExport/ProofExport2Text.h \
+    src/ProofExport/ProofExport2HTML.h \
     src/GeometricReasoningToolkit/Declarative2Procedural.h \
     src/ProvingEngine/GEO_Engine/ADGlibSignature.h \
     src/hammering.h \

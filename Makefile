@@ -67,6 +67,7 @@ SOURCES := main.cpp \
            ProofExport/ProofExport2GCLC_predicates.cpp \
            ProofExport/ProofExport2Mizar.cpp \
            ProofExport/ProofExport2Text.cpp \
+           ProofExport/ProofExport2HTML.cpp \
            $(TOOLKIT)/Declarative2Procedural.cpp \
            $(TOOLKIT)/CartesianCalculations.cpp \
            $(TOOLKIT)/TPTPSupport.cpp \

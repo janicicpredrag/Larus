@@ -29,6 +29,11 @@ int main(int argc, char **argv) {
   string inputFileName;
   for (int i = 1; i < argc; i++) {
 
+    if (!strcmp(argv[i], "-html")) {
+      params.mbHTML = true;
+      continue;
+    }
+
     if (!strcmp(argv[i], "-noproof")) {
       params.mbNoProof = true;
       continue;
@@ -448,6 +453,8 @@ void printHelp() {
        << "                        coqplain: Rocq without libraries (coqc file.v)" << endl;
   cout << "                        examples: -vcoq; default: none"              << endl << endl;
   cout << "   -t                   for showing the proof on the terminal     "  << endl << endl;
+  cout << "   -html                for writing the proof as an HTML page "      << endl;
+  cout << "                        (proofs/PROOF<name>.html)"                   << endl << endl;
   cout << "   -noproof             only proving: no proof files, condensed proof"  << endl;
   cout << "                        or illustrations; default: false"            << endl << endl;
   cout << "   -b<number of abducts>number of abducts; default: 0"               << endl;
