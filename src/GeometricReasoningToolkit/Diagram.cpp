@@ -7,7 +7,7 @@
 #include "common.h"
 #include "Diagram.h"
 #include "ConstructionRules.h"
-#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGlibSignature.h"
 #include "CartesianCalculations.h"
 
 using namespace std;

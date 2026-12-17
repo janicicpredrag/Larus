@@ -35,11 +35,11 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include "ADGlibSpecification2Diagram.h"
-#include "ADGlibGeoProof.h"
+#include "ADGlibProof.h"
 #include "ADGlibProverData.h"
-#include "ADGLib_signature.h"
+#include "ADGlibSignature.h"
 
-namespace adglibgeoprover {
+namespace adglib {
 
 namespace fig {
 
@@ -59,10 +59,15 @@ static chrono::steady_clock::time_point START;
 // ---------------------------------------------------------------------------------------
 
 static double since() { return chrono::duration<double>(chrono::steady_clock::now() - START).count(); }
+
+// ---------------------------------------------------------------------------------------
+
 struct Timeout {};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Facts
+
+// ---------------------------------------------------------------------------------------
 
 struct DF { string p; vector<TermP> a; };   // p: predicate, "=" for an equation
 
@@ -143,6 +148,8 @@ static bool toDF(const FormP& f, DF& d) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Rules (ConstructionRules.cpp)
+
+// ---------------------------------------------------------------------------------------
 
 struct CRule {
     string name; vector<DF> cons, defs, out, ndg;
@@ -322,6 +329,8 @@ static vector<DF> symForms(const DF& f) {
 
 static vector<CRule> DEFS, CONS, PAIRS;   // PAIRS: two-premise rules (data/pair_rules.p)
 enum Kind { NoNewVars, NewVars };
+
+// ---------------------------------------------------------------------------------------
 
 struct Plan {
     vector<string> vars; vector<DF> prem;
@@ -509,8 +518,16 @@ static void genK(int n, int idx, int left, string& cur, vector<string>& res) {
 // ---------------------------------------------------------------------------------------------------------------
 // Coordinates (CartesianCalculations.cpp)
 
+// ---------------------------------------------------------------------------------------
+
 struct Pt { double x = 0, y = 0; };
+
+// ---------------------------------------------------------------------------------------
+
 struct Ln { double a, b, c; };
+
+// ---------------------------------------------------------------------------------------
+
 struct Cr { double x, y, r; };
 static const double EPS = 0.001;
 static mt19937 RNG(1);
@@ -733,13 +750,21 @@ static string footOnLine(const string& X, const string& m, const Pt& P, const Pt
     return "point " + q + " " + d2s(P.x + k * (V.x - U.x), 5) + " " + d2s(P.y + k * (V.y - U.y), 5) + "\nfoot " + X + " " + q + " " + m + "\n";
 }
 
+// ---------------------------------------------------------------------------------------
+
 struct Text {   // the GCLC text; built only for the successful attempt (computed again with the same random numbers)
     string s; bool on = true;
     Text& operator+=(const string& x) { if (on) s += x; return *this; }
     Text& operator=(const string& x) { s = on ? x : ""; return *this; }
 };
+
+// ---------------------------------------------------------------------------------------
+
 // an auxiliary point that only serves as the second point of a line: the line, as a GCLC line command
 struct AuxLine { string kind, a, b, c; Pt anchor; };   // med a b; perp/parallel through a to bc; bis a b c
+
+// ---------------------------------------------------------------------------------------
+
 struct Diagram {
     map<string, Pt> pts; vector<Pt> freePts; Text g;
     // auxiliary points (AUXP<n>) on a perpendicular bisector, perpendicular, parallel or angle bisector: their GCLC
@@ -1195,11 +1220,11 @@ struct Diagram {
             } else if (p == SAME_ORIENTATION) {
                 double s1 = (A[1].x - A[0].x) * (A[2].y - A[0].y) - (A[1].y - A[0].y) * (A[2].x - A[0].x);
                 double s2 = (A[4].x - A[3].x) * (A[5].y - A[3].y) - (A[4].y - A[3].y) * (A[5].x - A[3].x);
-                if (!(s1 * s2 > 0)) throw runtime_error("same_orientation not met");
+                if (!(s1 * s2 > 0)) throw runtime_error("sameOrientation not met");
             } else if (p == SAME_ANGLE_TYPE) {
                 double d1 = (A[1].x - A[0].x) * (A[2].x - A[0].x) + (A[1].y - A[0].y) * (A[2].y - A[0].y);
                 double d2 = (A[4].x - A[3].x) * (A[5].x - A[3].x) + (A[4].y - A[3].y) * (A[5].y - A[3].y);
-                if (!(d1 * d2 > 0)) throw runtime_error("same_angle_type not met");
+                if (!(d1 * d2 > 0)) throw runtime_error("sameAngleType not met");
             } else if (p == CONG_ANGLES) {
                 if (fabs(cosA(A[0], A[1], A[2]) - cosA(A[3], A[4], A[5])) >= EPS) throw runtime_error("congruent angles not met");
             } else if (p == NEG_COLL4) {
@@ -1565,7 +1590,7 @@ string out(const string& cmd) {
 
 // ---------------------------------------------------------------------------------------
 
-// The proof illustration, from the internal proof (THE_PROOF) and the figure of the premises
+// The proof illustration, from the proof as data and the figure of the premises
 // (<conjecture>_exists.gcl, a GCLC procedure over the points p_<x>), with the procedures draw_<predicate> of
 // predicates.gcl. A fact is drawn if all its points are in the figure: a predicate by its procedure, an equation by
 // the segments of the point arguments of its terms (two points: their segment; three: the two sides of the angle;
@@ -1573,7 +1598,7 @@ string out(const string& cmd) {
 //   <name>_proof.gcl: the construction, the premises (grey) and the goal (red);
 //   <name>_proof_animation.gcl: the proof step by step (GCLC layers and animation_frames): for each step its premises
 //   (blue), then its conclusion (red), then the conclusion as established (black).
-bool proofFigure(const string& D, const string& n) {
+bool proofFigure(const Proof& P, const string& D, const string& n) {
     string conj, args;   // the procedure <conj>_exists { args }
     { string ls = out("cd " + q(D) + " && ls *_exists.gcl 2>/dev/null");
       size_t e = ls.find("_exists.gcl"); if (e == string::npos) return false;
@@ -1588,32 +1613,31 @@ bool proofFigure(const string& D, const string& n) {
           string name = P.substr(p, a - p); while (!name.empty() && isspace((unsigned char)name.back())) name.pop_back();
           istringstream w(P.substr(a + 1, b - a - 1)); string x; int k = 0; while (w >> x) k++; procs[name] = k; p = b; } }
     // the GCLC commands that draw a fact ("" if it cannot be drawn)
-    function<void(const PT&, set<pair<string, string>>&, bool&)> segs = [&](const PT& t, set<pair<string, string>>& S, bool& ok) {
-        if (t.atom) return;
+    function<void(const ProofTerm&, set<pair<string, string>>&, bool&)> segs = [&](const ProofTerm& t, set<pair<string, string>>& S, bool& ok) {
+        if (t.isAtom) return;
         vector<string> P; bool allPts = true;
-        for (auto& x : t.a) { if (x.atom && pts.count(x.s)) P.push_back(x.s); else allPts = false; segs(x, S, ok); }
-        if (!allPts) { for (auto& x : t.a) if (x.atom && !pts.count(x.s) && x.s.rfind("p_", 0) == 0) ok = false; return; }
+        for (auto& x : t.args) { if (x.isAtom && pts.count(x.symbol)) P.push_back(x.symbol); else allPts = false; segs(x, S, ok); }
+        if (!allPts) { for (auto& x : t.args) if (x.isAtom && !pts.count(x.symbol) && x.symbol.rfind("p_", 0) == 0) ok = false; return; }
         auto add = [&](const string& a, const string& b) { if (a != b) S.insert(minmax(a, b)); };
         if (P.size() == 2) add(P[0], P[1]);
         else if (P.size() == 3) { add(P[0], P[1]); add(P[1], P[2]); }
         else if (P.size() == 4) { add(P[0], P[1]); add(P[2], P[3]); }
     };
-    auto draw = [&](const Fc& f, int style) -> string {
-        if (f.p == "=") {
+    auto draw = [&](const ProofFact& f, int style) -> string {
+        if (f.predicate == "=") {
             set<pair<string, string>> S; bool ok = true;
-            for (auto& t : f.a) segs(t, S, ok);
+            for (auto& t : f.args) segs(t, S, ok);
             if (!ok || S.empty()) return "";
             string r; for (auto& [a, b] : S) r += "drawsegment " + a + " " + b + "\n"; return r;
         }
-        auto it = procs.find("draw_" + f.p);
-        if (it == procs.end() || it->second != (int)f.a.size() + 1) return "";
-        string r = "call draw_" + f.p + " {"; set<string> seen;
-        for (auto& x : f.a) { if (!x.atom || !pts.count(x.s) || !seen.insert(x.s).second) return ""; r += " " + x.s; }   // repeated points: GCLC cannot draw a line through two equal points
+        auto it = procs.find("draw_" + f.predicate);
+        if (it == procs.end() || it->second != (int)f.args.size() + 1) return "";
+        string r = "call draw_" + f.predicate + " {"; set<string> seen;
+        for (auto& x : f.args) { if (!x.isAtom || !pts.count(x.symbol) || !seen.insert(x.symbol).second) return ""; r += " " + x.symbol; }   // repeated points: GCLC cannot draw a line through two equal points
         return r + " " + to_string(style) + " }\n";
     };
-    const Proof& P = THE_PROOF;
     string head = "dim 100 100\ninclude predicates.gcl\ninclude " + conj + "_exists.gcl\ncall " + conj + "_exists {" + args + "}\n";
-    vector<Fc> prem; for (auto& it : P.items) if (it.premise) for (auto& f : it.concl) prem.push_back(f);
+    vector<ProofFact> prem = P.premiseFacts();
     {   // the static figure
         ostringstream o; o << head << "% premises\ncolor 150 150 150\n";
         for (auto& f : prem) o << draw(f, 2);
@@ -1625,7 +1649,7 @@ bool proofFigure(const string& D, const string& n) {
         ostringstream o; o << head; int layer = 0;
         for (auto& s : P.steps) {
             string c = draw(s.fact, 1); if (c.empty()) continue;
-            o << "% step: " << fcStr(s.fact) << " by " << s.ax << "\nlayer " << layer++ << "\ncolor 0 0 200\n";
+            o << "% step: " << s.fact.key() << " by " << s.lemma << "\nlayer " << layer++ << "\ncolor 0 0 200\n";
             for (int k : s.from) if (k >= 0 && k < (int)P.steps.size()) o << draw(P.steps[k].fact, 0);
             o << "color 200 0 0\n" << c << "layer " << layer++ << "\ncolor 0 0 0\n" << draw(s.fact, 2);
         }
@@ -1639,4 +1663,4 @@ bool proofFigure(const string& D, const string& n) {
 
 }   // namespace fig
 
-}   // namespace adglibgeoprover
+}   // namespace adglib

@@ -57,10 +57,10 @@ inline constexpr string_view RATIO_VAL     = "ratio_val";
 inline constexpr string_view NEG_PARALLEL  = "not_parallel";
 inline constexpr string_view NEG_COLL4     = "not_collinear4";
 // ADGlib orientation facts, checked in the diagram (not used for constructing)
-// same_orientation(A,B,C,D,E,F): triangles ABC and DEF have the same orientation
-// same_angle_type(X,Y,Z,U,V,W): angles YXZ and VUW are both acute, both right or both obtuse
-inline constexpr string_view SAME_ORIENTATION = "same_orientation";
-inline constexpr string_view SAME_ANGLE_TYPE  = "same_angle_type";
+// sameOrientation(A,B,C,D,E,F): triangles ABC and DEF have the same orientation
+// sameAngleType(X,Y,Z,U,V,W): angles YXZ and VUW are both acute, both right or both obtuse
+inline constexpr string_view SAME_ORIENTATION = "sameOrientation";
+inline constexpr string_view SAME_ANGLE_TYPE  = "sameAngleType";
 // sameBetweenness(A,B,C,D,E,F): B is strictly between A and C exactly when E is strictly between D and F
 inline constexpr string_view SAME_BETWEENNESS = "sameBetweenness";
 
@@ -148,7 +148,7 @@ inline constexpr string_view ADGLIB_SYMBOLS[] = {
   "fullAngleLines", "harmonic", "inverse", "isoscelesStrict", "length", "midpoint", "negate", "nonzero", "not_between",
   "not_collinear", "not_collinear4", "not_equal", "not_opposite_sides", "not_parallel", "not_perpendicular",
   "oppositeSides", "parallel", "parallelogram", "perpendicular", "plus", "quadrilateral", "ratio", "reciprocal",
-  "rectangle", "rightAngle", "sameBetweenness", "same_orientation", "sameSide", "signedAreaTriangle", "signedRatio",
+  "rectangle", "rightAngle", "sameBetweenness", "sameOrientation", "sameSide", "signedAreaTriangle", "signedRatio",
   "similarTriangles", "similarTrianglesDirectly", "similarTrianglesOppositely", "square", "times", "triangleNdg",
   "vec", "vplus"
 };

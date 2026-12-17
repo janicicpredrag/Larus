@@ -9,7 +9,7 @@
 #include <vector>
 #include "CLProof/CLProof.h"
 #include "CLTheory/Theory.h"
-#include "ProvingEngine/GEO_Engine/ADGlibGeoProof.h"
+#include "ProvingEngine/GEO_Engine/ADGlibProof.h"
 
 // FIGURE<name>, relative to the output folder
 std::string FigureDir(const std::string &theoremName);
@@ -18,16 +18,16 @@ std::string FigureDir(const std::string &theoremName);
 std::string GeoTPTPProblem(const Theory *T, const CLProof &proof);
 
 // the same, as the prover's input (no text in between)
-std::vector<adglibgeoprover::Input> GeoInputs(const Theory *T, const CLProof &proof);
+std::vector<adglib::Input> GeoInputs(const Theory *T, const CLProof &proof);
 
 // the rules of the figure step (data/*.p, compiled in), read by Larus's parser
-adglibgeoprover::FigRules GeoFigRules();
+adglib::FigRules GeoFigRules();
 
 // proof: its theorem and instantiation are set; returns "" or the reason
-std::string GeoProofToCLProof(Theory &T, const std::vector<Fact> &premises, const adglibgeoprover::Proof &gp, CLProof &proof);
+std::string GeoProofToCLProof(Theory &T, const std::vector<Fact> &premises, const adglib::Proof &gp, CLProof &proof);
 
 // linear proofs only; returns "" or the reason
-std::string CLProofToGeoProof(Theory &T, const CLProof &proof, adglibgeoprover::Proof &gp);
+std::string CLProofToGeoProof(Theory &T, const CLProof &proof, adglib::Proof &gp);
 
 // the complete proof of an ADGlib conjecture: the constants of the theorem's instantiation as its points (c39 -> p_a)
 std::map<std::string, std::string> GeoPointConstants(const CLProof &proof);

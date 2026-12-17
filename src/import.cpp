@@ -14,7 +14,7 @@
 #include "ProvingEngine/SMT_Engine/SMT_ProvingEngine.h"
 #include "ProvingEngine/GEO_Engine/Geo_ProvingEngine.h"
 #include "ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h"
-#include "ProvingEngine/GEO_Engine/ADGLib_signature.h"
+#include "ProvingEngine/GEO_Engine/ADGlibSignature.h"
 #include "common.h"
 #include <filesystem>
 #include <set>
@@ -721,7 +721,7 @@ ReturnValue ReadTPTPConjecture(const string inputFile, proverParams &params,
   if (!ReadTPTPStatements(inputFile, statements, params.mbADGlib))
     return eBadOrMissingInputFile;
   // ADGlib input: every predicate and function symbol and every constant of the axioms and the conjecture (included
-  // files too) must be one of ADGlib's (ADGLib_signature.h); hints are not checked (they name axioms)
+  // files too) must be one of ADGlib's (ADGlibSignature.h); hints are not checked (they name axioms)
   for (const string &st : statements) {
     if (!params.mbADGlib) break;
     set<string> symbols;

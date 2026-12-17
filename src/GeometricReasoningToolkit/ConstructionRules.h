@@ -4,7 +4,7 @@
 #include <map>
 #include "../CLTheory/Formula.h"
 #include "../common.h"
-#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGlibSignature.h"
 
 using namespace std;
 

@@ -48,9 +48,13 @@ SOURCES := main.cpp \
            ProvingEngine/STL_Engine/STL_FactsDatabase.cpp \
            ProvingEngine/GEO_Engine/Geo_ProvingEngine.cpp \
            ProvingEngine/GEO_Engine/ADGlibProverData.cpp \
-           ProvingEngine/GEO_Engine/ADGlibGeoProver.cpp \
-           ProvingEngine/GEO_Engine/ADGlibGeoProof.cpp \
-           ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.cpp \
+           ProvingEngine/GEO_Engine/ADGlibProver.cpp \
+           ProvingEngine/GEO_Engine/ADGlibPreprocessing.cpp \
+           ProvingEngine/GEO_Engine/ADGlibRuleCompiler.cpp \
+           ProvingEngine/GEO_Engine/ADGlibSaturation.cpp \
+           ProvingEngine/GEO_Engine/ADGlibProofExtraction.cpp \
+           ProvingEngine/GEO_Engine/ADGlibProof.cpp \
+           ProvingEngine/GEO_Engine/ADGlibProofCondensed.cpp \
            ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
            ProofExport/ProofExport2Coq.cpp \
            ProofExport/ProofExport2CoqPlain.cpp \

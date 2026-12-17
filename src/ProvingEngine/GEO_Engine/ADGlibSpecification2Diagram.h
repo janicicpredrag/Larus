@@ -1,12 +1,12 @@
 // ADGlibSpecification2Diagram.h: see ADGlibSpecification2Diagram.cpp.
-#ifndef ADGLIBGEOPROVER_SPECIFICATION2DIAGRAM_H
-#define ADGLIBGEOPROVER_SPECIFICATION2DIAGRAM_H
+#ifndef ADGLIBPROVER_SPECIFICATION2DIAGRAM_H
+#define ADGLIBPROVER_SPECIFICATION2DIAGRAM_H
 
 #include <string>
 #include <vector>
-#include "ADGlibGeoProver.h"
+#include "ADGlibProver.h"
 
-namespace adglibgeoprover {
+namespace adglib {
 
 namespace fig {
 
@@ -19,8 +19,8 @@ extern bool VERBOSE;
 string make(const string& conjName, const vector<string>& vars, const vector<FormP>& premF, const FormP& goalF,
             const FigRules& rules, const string& dir, const string& base);
 
-// the proof illustration of THE_PROOF: <n>_proof.gcl and <n>_proof_animation.gcl in D; false without a figure
-bool proofFigure(const string& D, const string& n);
+// the proof illustration of P: <n>_proof.gcl and <n>_proof_animation.gcl in D; false without a figure
+bool proofFigure(const Proof& P, const string& D, const string& n);
 
 // file and shell helpers
 string q(const string& s);           // s quoted for the shell
@@ -31,6 +31,6 @@ string out(const string& cmd);       // runs a shell command; its output
 
 }   // namespace fig
 
-}   // namespace adglibgeoprover
+}   // namespace adglib
 
 #endif

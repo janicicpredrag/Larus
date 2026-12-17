@@ -5,7 +5,7 @@
 #include <cmath>
 #include <stdexcept>
 #include "CartesianCalculations.h"
-#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGlibSignature.h"
 
 using namespace std;
 

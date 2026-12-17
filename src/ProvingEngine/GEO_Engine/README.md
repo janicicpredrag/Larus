@@ -3,20 +3,20 @@
 `larus -egeo problem.p` proves with the ADGlib prover, a forward-chaining coherent-logic prover with equality and
 function symbols.
 
-- The prover's core, in the namespace `adglibgeoprover` (so that its names do not clash with Larus's); each file with
+- The prover's core, in the namespace `adglib` (so that its names do not clash with Larus's); each file with
   its header. The core has no parser and reads no files: it is given the axioms and the conjecture as syntax trees
   (`Input`, `Formula`) and gives the proof as data (`THE_PROOF`). The same files are used by GCLC; this folder has the
   master copy. Larus exports proofs only through its own classes (the hook `PROOF_EXPORT` stays empty):
-  - `ADGlibGeoProver.cpp/.h`: the prover (rules, saturation, the entry point `prove(inputs, name, GeoOptions)`) and
+  - `ADGlibProver.cpp/.h`: the prover (rules, saturation, the entry point `prove(inputs, name, GeoOptions)`) and
     the construction of the proof after a successful search (the firings replayed in a congruence closure with a
     proof forest, the proof of the goal extracted backwards); the header has the declarations shared by the core;
-  - `ADGlibGeoProof.cpp/.h`: the proof as data (`Proof`: terms, facts, listed axioms, steps), the LaTeX notation of
+  - `ADGlibProof.cpp/.h`: the proof as data (`Proof`: terms, facts, listed axioms, steps), the LaTeX notation of
     proofs, and the hook `PROOF_EXPORT`;
-  - `ADGlibGeoProofCondensed.cpp/.h`: the condensed proof: the condenser (from the proof as data) and the proof in
+  - `ADGlibProofCondensed.cpp/.h`: the condensed proof: the condenser (from the proof as data) and the proof in
     words (LaTeX);
   - `ADGlibSpecification2Diagram.cpp/.h`: the figure of the premises (a port of `src/GeometricReasoningToolkit`) and
     the proof illustration (the premises and the goal drawn on it), both as GCLC files;
-  - `ADGLib_signature.h`: the ADGlib names (a copy of `src/GeometricReasoningToolkit/ADGLib_signature.h`);
+  - `ADGlibSignature.h`: the ADGlib names (a copy of `src/GeometricReasoningToolkit/ADGlibSignature.h`);
   - `ADGlibProverData.cpp/.h`: the compiled-in rule files (generated, see `data/`);
   - `data/`: the rule files of the figure module (`definitions.p`, `construction_rules.p`, `symmetries.p`,
     `pair_rules.p`) and the drawing procedures of the proof illustration (`predicates.gcl`). They are compiled in:

@@ -31,9 +31,13 @@ SOURCES += src/main.cpp \
     src/ProvingEngine/STL_Engine/STL_FactsDatabase.cpp \
     src/ProvingEngine/GEO_Engine/Geo_ProvingEngine.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibProverData.cpp \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProver.cpp \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProof.cpp \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibProver.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibPreprocessing.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibRuleCompiler.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibSaturation.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibProofExtraction.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibProof.cpp \
+    src/ProvingEngine/GEO_Engine/ADGlibProofCondensed.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
     src/ProofExport/ProofExport2Coq.cpp \
     src/ProofExport/ProofExport2CoqPlain.cpp \
@@ -65,9 +69,9 @@ HEADERS += \
     src/ProvingEngine/STL_Engine/STL_FactsDatabase.h \
     src/ProvingEngine/GEO_Engine/Geo_ProvingEngine.h \
     src/ProvingEngine/GEO_Engine/ADGlibProverData.h \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProver.h \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProof.h \
-    src/ProvingEngine/GEO_Engine/ADGlibGeoProofCondensed.h \
+    src/ProvingEngine/GEO_Engine/ADGlibProver.h \
+    src/ProvingEngine/GEO_Engine/ADGlibProof.h \
+    src/ProvingEngine/GEO_Engine/ADGlibProofCondensed.h \
     src/ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.h \
     src/ProvingEngine/STL_Engine/STL_ProvingEngine.h \
     src/ProofExport/ProofExport.h \
@@ -82,7 +86,7 @@ HEADERS += \
     src/ProofExport/ProofExport2Mizar.h \
     src/ProofExport/ProofExport2Text.h \
     src/GeometricReasoningToolkit/Declarative2Procedural.h \
-    src/ProvingEngine/GEO_Engine/ADGLib_signature.h \
+    src/ProvingEngine/GEO_Engine/ADGlibSignature.h \
     src/hammering.h \
     src/import.h
 

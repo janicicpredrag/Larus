@@ -3,7 +3,7 @@
 #include <string>
 #include <unordered_set>
 #include "common.h"
-#include "../ProvingEngine/GEO_Engine/ADGLib_signature.h"
+#include "../ProvingEngine/GEO_Engine/ADGlibSignature.h"
 #include "ConstructionRules.h"
 #include "Declarative2Procedural.h"
 #include "Diagram.h"

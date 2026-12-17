@@ -1,4 +1,4 @@
-// The engine geo (-egeo): Larus's interface to the ADGlib prover (namespace adglibgeoprover). Also, for ADGlib
+// The engine geo (-egeo): Larus's interface to the ADGlib prover (namespace adglib). Also, for ADGlib
 // conjectures proved by any engine: the condensed proof and the illustrations.
 #ifndef GEOPROVINGENGINE_H
 #define GEOPROVINGENGINE_H

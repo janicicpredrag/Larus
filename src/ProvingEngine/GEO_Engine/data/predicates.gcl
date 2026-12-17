@@ -115,7 +115,7 @@
 	}
 	procedure draw_not_perpendicular { A B C D S } {
 	}
-	procedure draw_same_orientation { A B C D E F S } {
+	procedure draw_sameOrientation { A B C D E F S } {
 	}
 	procedure draw_foot { X Y U Z S } {
 	   drawline U Z
