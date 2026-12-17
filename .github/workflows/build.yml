@@ -1,0 +1,61 @@
+name: Build
+
+# Compile Larus on every push and pull request, for Linux and macOS.
+# Each run uploads the binaries as workflow artifacts; a pushed tag v*
+# also attaches them to a GitHub release.
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            # Static libstdc++ so the binary runs on other distributions.
+            ldflags: -static-libstdc++ -static-libgcc
+          - os: macos-latest
+            name: macos-arm64
+            ldflags: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile
+        run: make -j4 LDFLAGS="${{ matrix.ldflags }}"
+
+      - name: Smoke tests (stl engine)
+        run: make check ENGINES=stl
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp larus LICENSE README.md dist/
+          tar -czf larus-${{ matrix.name }}.tar.gz -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: larus-${{ matrix.name }}
+          path: larus-${{ matrix.name }}.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.tar.gz
