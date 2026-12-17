@@ -22,6 +22,8 @@ add_executable(GeomtricReasoningToolkit
     LemmaGenerator.cpp
     CartesianCalculations.h
     CartesianCalculations.cpp
+    ../ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.h
+    ../ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.cpp
     Diagram.h
     Diagram.cpp
     ConstructionPlan.h

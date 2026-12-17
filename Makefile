@@ -47,6 +47,7 @@ SOURCES := main.cpp \
            ProvingEngine/STL_Engine/STL_ProvingEngine.cpp \
            ProvingEngine/STL_Engine/STL_FactsDatabase.cpp \
            ProvingEngine/GEO_Engine/Geo_ProvingEngine.cpp \
+           ProvingEngine/GEO_Engine/GeoProofPresentation.cpp \
            ProvingEngine/GEO_Engine/ADGlibProverData.cpp \
            ProvingEngine/GEO_Engine/ADGlibProver.cpp \
            ProvingEngine/GEO_Engine/ADGlibPreprocessing.cpp \
@@ -56,6 +57,7 @@ SOURCES := main.cpp \
            ProvingEngine/GEO_Engine/ADGlibProof.cpp \
            ProvingEngine/GEO_Engine/ADGlibProofCondensed.cpp \
            ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
+           ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.cpp \
            ProofExport/ProofExport2Coq.cpp \
            ProofExport/ProofExport2CoqPlain.cpp \
            ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.cpp \

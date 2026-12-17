@@ -1,7 +1,7 @@
 #ifndef PROOFEXPORT2LATEX_H
 #define PROOFEXPORT2LATEX_H
 
-#include "ProvingEngine/GEO_Engine/Geo_ProvingEngine.h"
+#include "ProvingEngine/GEO_Engine/GeoProofPresentation.h"
 #include "ProofExport.h"
 
 class ProofExport2LaTeX : public ProofExport {

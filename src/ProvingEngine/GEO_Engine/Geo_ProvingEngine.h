@@ -1,5 +1,5 @@
-// The engine geo (-egeo): Larus's interface to the ADGlib prover (namespace adglib). Also, for ADGlib
-// conjectures proved by any engine: the condensed proof and the illustrations.
+// The engine geo (-egeo): Larus's interface to the ADGlib prover (namespace adglib). The condensed proof and the
+// illustrations of a proof are in GeoProofPresentation.
 #ifndef GEOPROVINGENGINE_H
 #define GEOPROVINGENGINE_H
 
@@ -27,23 +27,5 @@ public:
 private:
   vector<Fact> mPremises;
 };
-
-// The parts of the condensed proof in LaTeX: the premises (H1), ... and the goal; the lemmas used in words; the steps
-struct CondensedLaTeX {
-  string statement, lemmas, steps;
-};
-
-// The condensed proof (LaTeX parts and text) of a linear proof; returns "" or the reason.
-string CondenseCLProof(Theory &T, const CLProof &proof, CondensedLaTeX &latex, string &text, string &msg);
-
-// The illustrations in the LaTeX file; the .tkz paths are relative to the output folder ("" if not made).
-struct Illustrations {
-  string statement;   // the statement in words
-  string premisesTikZ;
-  string proofTikZ;
-};
-
-// figureMade: the geo engine already made the figure of the premises; returns a report
-string PrepareIllustrations(Theory &T, const CLProof &proof, bool figureMade, Illustrations &illustrations);
 
 #endif // GEOPROVINGENGINE_H

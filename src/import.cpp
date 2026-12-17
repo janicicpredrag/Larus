@@ -13,6 +13,7 @@
 #include "ProvingEngine/URSA_Engine/URSA_ProvingEngine.h"
 #include "ProvingEngine/SMT_Engine/SMT_ProvingEngine.h"
 #include "ProvingEngine/GEO_Engine/Geo_ProvingEngine.h"
+#include "ProvingEngine/GEO_Engine/GeoProofPresentation.h"
 #include "ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h"
 #include "ProvingEngine/GEO_Engine/ADGlibSignature.h"
 #include "common.h"
@@ -463,14 +464,14 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
       string condensedText;
       if (params.mbADGlib && params.number_of_abducts == 0) {
         string msg;
-        string e = CondenseCLProof(T, proof, condensedLaTeX, condensedText, msg);
+        string e = GeoProofPresentation(T, proof).Condense(condensedLaTeX, condensedText, msg);
         cout << "Condensed proof: " << (e.empty() ? msg : "not made (" + e + ")") << endl << endl;
       }
       // the illustrations, for each ADGlib conjecture: the statement in words, the figure of the premises, the proof illustration
       Illustrations illustrations;
       if (params.mbADGlib && params.number_of_abducts == 0) {
         bool made = geo && static_cast<Geo_ProvingEngine &>(engine).mFigureMade;
-        cout << "Illustrations: " << PrepareIllustrations(T, proof, made, illustrations) << endl << endl;
+        cout << "Illustrations: " << GeoProofPresentation(T, proof).Illustrate(made, illustrations) << endl << endl;
       }
 
       ProofExport2LaTeX ex(fileName);

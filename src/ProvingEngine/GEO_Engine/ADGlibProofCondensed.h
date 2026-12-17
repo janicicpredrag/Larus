@@ -28,8 +28,8 @@ struct CondensedStep {
 // A condensed proof: the premises (H1), (H2), ... (non-degeneracy conditions are not numbered), the lemmas cited,
 // the goal and the steps.
 struct CondensedProof {
-    size_t fullSteps = 0;             // the number of steps of the complete proof
-    map<string, int> pointOrder;      // the points in the order of the premises (AB rather than BA)
+    size_t fullSteps = 0;   // the number of steps of the complete proof
+    map<string, int> pointOrder;   // the points in the order of the premises (AB rather than BA)
     vector<ProofFact> premises;
     vector<string> lemmas;
     vector<ProofFact> goal;
@@ -52,6 +52,8 @@ public:
 private:
     map<string, int> order;
     string inOrder(vector<string> points) const;   // the points of a segment or line, concatenated in order
+    static string shown(const string& s);   // P1 as P_{1}; an underscore as \_
+    static bool allPoints(const vector<ProofTerm>& a);
 };
 
 // ---------------------------------------------------------------------------------------
@@ -71,22 +73,24 @@ private:
     const vector<ProofStep>& steps;
     CondensedProof C;
     ProofNotation notation;
-    vector<Kind> kind;                             // of each step
-    map<string, string> premiseLabel;              // the key of a premise -> "H<k>"
+    vector<Kind> kind;   // of each step
+    map<string, string> premiseLabel;   // the key of a premise -> "H<k>"
     map<int, set<int>> leavesMemo;
-    map<int, string> citation;                     // step -> its citation ("" if hidden)
-    map<string, string> stepByKey;                 // the key of a fact -> its step number in the condensed proof
+    map<int, string> citation;   // step -> its citation ("" if hidden)
+    map<string, string> stepByKey;   // the key of a fact -> its step number in the condensed proof
 
     void orderPoints();
     void numberPremises();
     void classifySteps();
-    string factKey(const ProofFact& f) const;       // facts that read the same have the same key
+    string factKey(const ProofFact& f) const;   // facts that read the same have the same key
     bool isTrivial(const ProofFact& f) const;
-    set<int> leaves(int i);                         // what a merged step rests on: premises and geometric steps
+    set<int> leaves(int i);   // what a merged step rests on: premises and geometric steps
     vector<ProofTerm> equalityChain(int i, int depth) const;   // a chain of transitivity steps
-    vector<string> inlinePremises(int i) const;     // premises applied inline (a hypothesis of the lemma, not cited)
+    vector<string> inlinePremises(int i) const;   // premises applied inline (a hypothesis of the lemma, not cited)
     string emit(int i, CondensedStep s);
-    string cite(int i);                             // the citation of step i: "H<k>", a step number, or "" (hidden)
+    string cite(int i);   // the citation of step i: "H<k>", a step number, or "" (hidden)
+    static vector<string> sortCitations(vector<string> cs);
+    static string lookup(const map<string, string>& m, const string& k);   // "" if k is not in m
 };
 
 // ---------------------------------------------------------------------------------------
@@ -97,10 +101,10 @@ public:
     CondensedProofWriter(const Proof& proof, const CondensedProof& condensed)
         : P(proof), C(condensed), notation(condensed.pointOrder) {}
     // the theorem: in one sentence, then its premises, the non-degeneracy conditions the proof uses and its goal
-    string premisesAndGoal() const;              // after a theorem environment of the caller
-    string statement() const;                    // in a theorem environment
-    string lemmas() const;                       // the lemmas used
-    string steps() const;                        // the proof steps, up to the box
+    string premisesAndGoal() const;   // after a theorem environment of the caller
+    string statement() const;   // in a theorem environment
+    string lemmas() const;   // the lemmas used
+    string steps() const;   // the proof steps, up to the box
     // the document: the statement, the figure (if the file figure exists, relative to the document), the lemmas, the
     // condensed proof and the complete proof complete (LaTeX); "" or the error
     string writeDocument(const string& file, const string& figure = "", const string& complete = "") const;
@@ -110,8 +114,11 @@ private:
     const CondensedProof& C;
     ProofNotation notation;
 
-    string premisesList() const;    // (H1) ...; (H2) ...
+    string premisesList() const;   // (H1) ...; (H2) ...
     string premisesText() const;
+    static string joinAnd(const vector<string>& v, const string& w = " and ");   // a, b and c
+    static void pointOrder(const vector<ProofFact>& fs, map<string, int>& order);
+    static string lemmaWords(const ProofLemma& lemma);
 };
 
 }   // namespace adglib

@@ -6,7 +6,7 @@
 
 namespace adglib {
 
-const std::map<std::string, std::string> &RuleFiles();
+const std::map<std::string, std::string>& RuleFiles();
 
-}  // namespace adglib
+}   // namespace adglib
 #endif

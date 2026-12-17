@@ -176,7 +176,7 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
                 mGCLC += "drawsegment " + sA[1] + " " + sA[2] + "\n";
 
             } else if (func == FUN_FOOT) {
-                foot(A[1], A[2], A[3], A[0]);
+                footOf(A[1], A[2], A[3], A[0]);
                 mGCLC += "line l " + sA[2] + " " + sA[3] + "\n";
                 mGCLC += "foot " + sA[0] + " " + sA[1] + " l\n";
                 mGCLC += "drawline " + sA[2] + " " + sA[3] + "\n";
@@ -302,7 +302,7 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
             } else if (func == FUN_RAND_INTER_C_L) {
                 Line l;
                 Point X;
-                line(A[3], A[4], l);
+                lineOf(A[3], A[4], l);
                 Circle c;
                 circle(A[1], A[2], c);
                 bool bFirstIntersection = (rand() % 2);
@@ -364,7 +364,7 @@ bool Diagram::InstantiateOnce(const vector<Fact>& constructionPlan) {
 
             } else if (it->GetName() == INTER_C_L) {   // two points: sA[0] and the second intersection sA[1]
                 Line l;
-                line(A[4], A[5], l);
+                lineOf(A[4], A[5], l);
                 Circle c;
                 circle(A[2], A[3], c);
                 bool bSwap = (rand() % 2);   // 2026-12-05: either intersection point, at random
