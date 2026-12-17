@@ -239,12 +239,115 @@ void ProofExport2CoqPlain::CollectExcludedMiddle(const CLProof &p) {
 
 // ---------------------------------------------------------------------------------------
 
+static string Letter(size_t i) { return string(1, (char)('A' + i)); }
+
+static bool IsFunction(const Theory *T, const string &f) {
+  for (auto &x : T->mSignatureF)
+    if (x.first == f) return true;
+  return false;
+}
+
+// an equality step of the geo engine (ADGlibGeoLarusProofConversion): eq_refl (A), eq_sym (A, B), eq_trans (A, B,
+// X) or <symbol>EqSub<i> (A, B, .., X: the i-th argument A_i replaced by X); the lemma proving it in the file (the
+// names eq_refl, eq_sym, eq_trans are Rocq's) and its statement with its proof
+bool ProofExport2CoqPlain::EqLemma(const MP_Step &mp, string &lemma, string &statement) const {
+  const string &a = mp.axiomName;
+  const auto &in = mp.instantiation;
+  auto vars = [&](size_t n) {
+    if (in.size() != n) return false;
+    for (size_t i = 0; i < n; i++)
+      if (in[i].first != (i + 1 == n && n > 1 && a != "eq_sym" ? string("X") : Letter(i))) return false;
+    return true;
+  };
+  if (a == "eq_refl" && vars(1)) {
+    lemma = "EqRefl";
+    statement = "Lemma EqRefl : forall A : MyT, A = A.\nProof. reflexivity. Qed.";
+    return true;
+  }
+  if (a == "eq_sym" && vars(2)) {
+    lemma = "EqSym";
+    statement = "Lemma EqSym : forall A B : MyT, A = B -> B = A.\nProof. intros; congruence. Qed.";
+    return true;
+  }
+  if (a == "eq_trans" && vars(3)) {
+    lemma = "EqTrans";
+    statement = "Lemma EqTrans : forall A B X : MyT, A = B -> B = X -> A = X.\nProof. intros; congruence. Qed.";
+    return true;
+  }
+  size_t k = a.rfind("EqSub");
+  if (k == string::npos || k == 0 || k + 5 == a.size() || !mpT) return false;
+  string f = a.substr(0, k);
+  for (size_t j = k + 5; j < a.size(); j++)
+    if (!isdigit((unsigned char)a[j])) return false;
+  size_t i = (size_t)atoi(a.c_str() + k + 5), n = in.size() - 1;
+  if (in.size() < 2 || i >= n || !vars(n + 1)) return false;
+  bool fun = IsFunction(mpT, f);
+  string qv, a1, a2;
+  for (size_t j = 0; j < n; j++) {
+    qv += " " + Letter(j);
+    a1 += " " + Letter(j);
+    a2 += " " + (j == i ? string("X") : Letter(j));
+  }
+  lemma = a;
+  statement = "Lemma " + a + " : forall" + qv + " X : MyT, " + Letter(i) + " = X -> " +
+              (fun ? "(" + f + a1 + ") = (" + f + a2 + ")" : "(" + f + a1 + ") -> (" + f + a2 + ")") +
+              ".\nProof. intros; subst; " + (fun ? "reflexivity" : "assumption") + ". Qed.";
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------
+
+void ProofExport2CoqPlain::CollectEqLemmas(const CLProof &p) {
+  for (int i = 0; i < p.NumOfMPs(); i++) {
+    string lemma, statement;
+    if (EqLemma(p.GetMP(i), lemma, statement)) mEqLemmas[lemma] = statement;
+  }
+  const CLProofEnd *e = p.GetProofEnd();
+  if (auto cs = dynamic_cast<const CaseSplit *>(e))
+    for (size_t i = 0; i < cs->GetNumOfSubproofs(); i++) CollectEqLemmas(cs->GetSubproof(i));
+  if (auto bni = dynamic_cast<const ByNegIntro *>(e)) CollectEqLemmas(bni->GetSubproof());
+}
+
+// ---------------------------------------------------------------------------------------
+
+// the proof term of an equality step: (lemma values premises), or "" (a premise is not known)
+string ProofExport2CoqPlain::EqTerm(const MP_Step &mp) const {
+  string lemma, statement;
+  if (!EqLemma(mp, lemma, statement)) return "";
+  vector<string> v;
+  for (auto &x : mp.instantiation) v.push_back(TermStr(x.second));
+  vector<string> prem;
+  if (lemma == "EqSym") prem = {v[0] + " = " + v[1]};
+  else if (lemma == "EqTrans") prem = {v[0] + " = " + v[1], v[1] + " = " + v[2]};
+  else if (lemma != "EqRefl") {
+    size_t k = lemma.rfind("EqSub"), i = (size_t)atoi(lemma.c_str() + k + 5), n = v.size() - 1;
+    prem = {v[i] + " = " + v[n]};
+    string f = lemma.substr(0, k);
+    if (!IsFunction(mpT, f)) {
+      string fact = f;
+      for (size_t j = 0; j < n; j++) fact += " " + v[j];
+      prem.push_back(fact);
+    }
+  }
+  string t = "(" + lemma;
+  for (auto &x : v) t += " " + x;
+  for (auto &f : prem) {
+    string h = Known(f);
+    if (h.empty()) return "";
+    t += " " + h;
+  }
+  return t + ")";
+}
+
+// ---------------------------------------------------------------------------------------
+
 void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CLProof &p, proverParams &) {
   mpT = &T;
   mSymbolsTaken = T.mOccuringPredicateSymbols;
   for (auto &c : T.mConstants) mSymbolsTaken.insert(c);
   for (auto &c : T.mConstantsPermissible) mSymbolsTaken.insert(c);
   CollectExcludedMiddle(p);
+  CollectEqLemmas(p);
 
   outfile << "(* " << p.GetTheoremName() << ": proof found by Larus, exported without libraries. Check: coqc <file>.v *)"
           << endl << endl;
@@ -331,6 +434,8 @@ void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CL
   outfile << LTAC_DEFS;
   outfile << "Lemma eq_neg_elim : forall A B : MyT, A = B -> A <> B -> False." << endl
           << "Proof. intros A B h n. exact (n h). Qed." << endl;
+  // the equality steps of the geo engine, as lemmas
+  for (auto &[name, st] : mEqLemmas) outfile << st << endl;
 
   for (auto &lem : T.mDerivedLemmas) {
     outfile << endl << "Lemma " << lem.name << " : ";
@@ -429,7 +534,8 @@ void ProofExport2CoqPlain::OutputProof(ofstream &outfile, const CLProof &p, unsi
       if (!hs.empty()) term = ConjTerm(hs);
     } else if (a.find("eqnative") != string::npos || a.find("EqSub") != string::npos ||
                a.find("eq_sym") != string::npos || a == "eq_refl" || a == "eq_trans") {
-      // equality steps: congruence (built in)
+      // equality steps: a lemma of the file (those of the geo engine), otherwise congruence (built in)
+      term = EqTerm(mp);
     } else {
       term = AxiomTerm(mp, numUniv);
       tactic = "(eapply (" + a + args + "); " + PREMISE_TAC + ")";

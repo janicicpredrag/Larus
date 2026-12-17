@@ -7,7 +7,9 @@
 
 // Export to Rocq (Coq) without libraries: no src.general_tactics, no Classical. The file is checked by "coqc file.v".
 // Steps are proof terms (exact (axiom args premises)) where the cited facts are found, otherwise Rocq's built-in
-// tactics (congruence, eauto with a hint database declared in the file). Excluded middle is not imported: an
+// tactics (congruence, eauto with a hint database declared in the file). The equality steps of the engine geo
+// (eq_refl, eq_sym, eq_trans, <symbol>EqSub<i>) are proof terms too, by lemmas proved in the file (EqRefl, EqSym,
+// EqTrans, <symbol>EqSub<i>), so that a proof of geo is a proof term at every step. Excluded middle is not imported: an
 // explicit hypothesis EM_p : forall X.., p X.. \/ ~ p X.. is declared for each predicate the proof splits on.
 class ProofExport2CoqPlain : public ProofExport {
 public:
@@ -46,6 +48,11 @@ private:
   string AxiomTerm(const MP_Step &mp, unsigned numUniv) const;
   string NegElimTerm(const string &pos, const string &neg) const;
   void CollectExcludedMiddle(const CLProof &p);
+  // the equality steps of the geo engine (eq_refl, eq_sym, eq_trans, <symbol>EqSub<i>, instantiated A, B, .., X):
+  // the lemma in the file proving the step, its statement, and the proof term of a step ("" if not of this form)
+  bool EqLemma(const MP_Step &mp, string &lemma, string &statement) const;
+  void CollectEqLemmas(const CLProof &p);
+  string EqTerm(const MP_Step &mp) const;
   bool FindFacts(const vector<vector<string>> &pats, size_t k, map<string, vector<string>> &b,
                  vector<string> &hyps, unsigned &budget) const;
   void CloseGoal(ofstream &outfile, unsigned level);
@@ -56,6 +63,7 @@ private:
   set<string> mSymbolsTaken;
   map<string, string> mKnown;        // a fact (as written in Rocq) -> the name of its proof
   set<string> mEM;                   // predicates with excluded-middle steps ("=" for equality)
+  map<string, string> mEqLemmas;     // the equality lemmas proved in the file: name -> statement and proof
   vector<Goal> mGoals;               // the current goal (the theorem, or False in a proof by negation introduction)
   unsigned mCounter = 0;             // for fresh names of steps
 };
