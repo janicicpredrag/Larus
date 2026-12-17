@@ -695,7 +695,9 @@ bool CLFormula::Read() {
     }
   }
 
-  // Check if all universally quantified variables are used
+  // Check if all universally quantified variables are used: an unused one is only a warning,
+  // and it is dropped (the formula is equivalent, the domain being non-empty)
+  vector<string> usedUnivVars;
   for (unsigned l = 0; l < GetNumOfUnivVars(); l++) {
     string var = GetUnivVar(l);
     bool foundVar = false;
@@ -721,14 +723,13 @@ bool CLFormula::Read() {
         }
       }
     }
-    if (!foundVar) {
-#ifdef DEBUG_PARSER
-    cout << "Ill-formed CL formula: " << TEXTSTREAM+TEXTINDEX << endl;
-    cout << "A universally quantified variable " << var << " is not used! " << endl;
-#endif
-      return false;
-    }
+    if (!foundVar)
+      cout << "Warning: the universally quantified variable " << var << " is not used; it is dropped." << endl;
+    else
+      usedUnivVars.push_back(var);
   }
+  if (usedUnivVars.size() != GetNumOfUnivVars())
+    SetUnivVars(usedUnivVars);
 
   // Check if all existentially quantified variables are used
   for (unsigned l = 0; l < GetNumOfExistVars(); l++) {

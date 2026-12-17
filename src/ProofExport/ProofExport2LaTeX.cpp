@@ -30,6 +30,16 @@ void ProofExport2LaTeX::modifyWitnessName(string w) {
 
 // ---------------------------------------------------------------------------------
 
+// a point's name as nested subscripts: p_c -> p_{c}, p_i_b -> p_{i_{b}} (p_i_b is a double subscript)
+string subscripts(const string &s) {
+  size_t k = s.find('_');
+  if (k == string::npos || k + 1 == s.size())
+    return latexize(s);
+  return s.substr(0, k) + "_{" + subscripts(s.substr(k + 1)) + "}";
+}
+
+// ---------------------------------------------------------------------------------
+
 string ProofExport2LaTeX::beautify(string w) {
   if (mWitnesses.find(w) != mWitnesses.end())
     return (mWitnesses.find(w)->second);
@@ -246,7 +256,7 @@ void ProofExport2LaTeX::OutputPrologue(ofstream &outfile, Theory &T,
       outfile << " an";
     outfile << " arbitrary ";
     for (unsigned i = 0; i < p.GetTheorem().GetNumOfUnivVars(); i++) {
-      outfile << "$" << beautify(inst.find(p.GetTheorem().GetUnivVar(i))->second) << "$";
+      outfile << "$" << subscripts(beautify(inst.find(p.GetTheorem().GetUnivVar(i))->second)) << "$";
       if (i + 1 != p.GetTheorem().GetNumOfUnivVars())
         outfile << ", ";
     }
