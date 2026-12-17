@@ -113,7 +113,7 @@ static bool isNegParallel(const string& p) {
 
 static bool isCheckOnly(const string& p) {
     return p == FULL_ANGLE_EQ || p == FULL_ANGLE_VAL || p == RATIO_VAL || p == SAME_ORIENTATION ||
-           p == SAME_ANGLE_TYPE || p == SAME_BETWEENNESS;
+           p == SAME_ANGLE_TYPE || p == SAME_BETWEENNESS || p == OBTUSE;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1471,6 +1471,10 @@ public:
                 double d1 = (A[1].x - A[0].x) * (A[2].x - A[0].x) + (A[1].y - A[0].y) * (A[2].y - A[0].y);
                 double d2 = (A[4].x - A[3].x) * (A[5].x - A[3].x) + (A[4].y - A[3].y) * (A[5].y - A[3].y);
                 if (!(d1 * d2 > 0)) throw runtime_error("sameAngleType not met");
+            } else if (p == OBTUSE) {
+                // the angle A0A1A2 (vertex A1) is obtuse: a negative dot product (not nearly a right angle)
+                double d = (A[0].x - A[1].x) * (A[2].x - A[1].x) + (A[0].y - A[1].y) * (A[2].y - A[1].y);
+                if (!(d < -1e-3 * distance(A[0], A[1]) * distance(A[2], A[1]))) throw runtime_error("obtuse not met");
             } else if (p == CONG_ANGLES) {
                 if (fabs(cosine(A[0], A[1], A[2]) - cosine(A[3], A[4], A[5])) >= EPS)
                     throw runtime_error("congruent angles not met");
@@ -1759,6 +1763,7 @@ string PlanFact::words() const {
     if (p == SAME_ANGLE_TYPE && n == 6)
         return "the angles " + m(x[1] + x[0] + x[2]) + " and " + m(x[4] + x[3] + x[5]) +
                " are both acute, both right or both obtuse";
+    if (p == OBTUSE && n == 3) return "the angle " + m(x[0] + x[1] + x[2]) + " is obtuse";
     if (p == SAME_BETWEENNESS && n == 6)
         return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]) + " exactly when " + m(x[4]) +
                " lies between " + m(x[3]) + " and " + m(x[5]);

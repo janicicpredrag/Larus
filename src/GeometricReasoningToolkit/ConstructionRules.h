@@ -22,7 +22,7 @@ inline bool isNegParallel(const string& name) { return name == NEG_PARALLEL || n
 // conditions that are only checked in the diagram, never used for constructing
 inline bool isCheckOnly(const string& name) {
     return name == FULL_ANGLE_EQ || name == FULL_ANGLE_VAL || name == RATIO_VAL || name == SAME_ORIENTATION || name == SAME_ANGLE_TYPE
-        || name == SAME_BETWEENNESS;
+        || name == SAME_BETWEENNESS || name == OBTUSE;
 }
 // numeric constants deg_<n> (angles) and r_<p>_<q> (ratios): not points, always known
 inline bool isNumericConstant(const string& s) {

@@ -27,7 +27,7 @@ using latex::replaceAll;
 static const set<string> NDG_PREDICATES = {string(NEG_EQ),       string(NEG_COLL),         string(NEG_COLL4),
                                            string(NONZERO),      string(SAME_ORIENTATION), string(NEG_PARALLEL),
                                            string(NEG_PERP),     string(SAME_BETWEENNESS), string(SAME_ANGLE_TYPE),
-                                           string(ON_OPP_SIDES), string(ON_SAME_SIDE),     string(TRIANGLE)};
+                                           string(OBTUSE),       string(ON_OPP_SIDES), string(ON_SAME_SIDE),     string(TRIANGLE)};
 
 // =======================================================================================
 // ProofNotation: terms and facts in words
@@ -221,6 +221,7 @@ string ProofNotation::words(const ProofFact& f) const {   // a fact in words, as
     if (n == 6 && p == SAME_ANGLE_TYPE)
         return "angles " + m("\\angle " + x[1] + x[0] + x[2]) + " and " + m("\\angle " + x[4] + x[3] + x[5]) +
                " are both acute, both right or both obtuse";
+    if (n == 3 && p == OBTUSE) return "angle " + m("\\angle " + x[0] + x[1] + x[2]) + " is obtuse";
     string r = "\\mathit{" + esc(p) + "}(";
     for (size_t i = 0; i < n; i++) r += (i ? ", " : "") + x[i];
     return m(r + ")");

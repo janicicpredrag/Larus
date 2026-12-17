@@ -503,6 +503,12 @@ bool Diagram::VerifyConditions(const set<Fact> &ndgs) {
             if (!(d1*d2 > 0))
                 throw runtime_error("sameAngleType not met!");
 
+        } else if (it->GetName() == OBTUSE) {
+            // the angle A0A1A2 (vertex A1) is obtuse: a negative dot product (not nearly a right angle)
+            double d = (A[0].x-A[1].x)*(A[2].x-A[1].x) + (A[0].y-A[1].y)*(A[2].y-A[1].y);
+            if (!(d < -1e-3 * distance(A[0], A[1]) * distance(A[2], A[1])))
+                throw runtime_error("obtuse not met!");
+
         } else if (it->GetName() == CONG_ANGLES) {   // 2026-12-06: unsigned angles A0A1A2 and A3A4A5 equal
             if (!areEqAngles(A[0], A[1], A[2], A[3], A[4], A[5]))
                 throw runtime_error("congruent angles not met!");

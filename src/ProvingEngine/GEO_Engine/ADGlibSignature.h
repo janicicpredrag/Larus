@@ -62,6 +62,8 @@ inline constexpr string_view SAME_ORIENTATION = "sameOrientation";
 inline constexpr string_view SAME_ANGLE_TYPE = "sameAngleType";
 // sameBetweenness(A,B,C,D,E,F): B is strictly between A and C exactly when E is strictly between D and F
 inline constexpr string_view SAME_BETWEENNESS = "sameBetweenness";
+// obtuse(X,Y,Z): the angle XYZ (vertex Y) is obtuse
+inline constexpr string_view OBTUSE = "obtuse";
 
 // further ADGlib predicates (for the condensed proofs, in words)
 inline constexpr string_view CONCYCLIC = "concyclic";
@@ -140,7 +142,8 @@ inline constexpr string_view FUN_RATIO3_2 = "fun_ratio3_2";
 inline constexpr string_view FUN_RATIO2_3 = "fun_ratio2_3";
 inline constexpr string_view FUN_RATIO2_m3 = "fun_ratio2_m3";
 
-// the ADGlib signature: the predicate and function symbols of ADGlib.ax and ADGlib_definitions.ax
+// the ADGlib signature: the predicate and function symbols of ADGlib.ax and ADGlib_definitions.ax, and the
+// predicates obtuse and sameAngleType (no axioms: conditions on the configuration, checked in the diagram)
 inline constexpr string_view ADGLIB_SYMBOLS[] = {"between",
                                                  "between_4",
                                                  "circumcenter",
@@ -168,6 +171,7 @@ inline constexpr string_view ADGLIB_SYMBOLS[] = {"between",
                                                  "not_opposite_sides",
                                                  "not_parallel",
                                                  "not_perpendicular",
+                                                 "obtuse",
                                                  "oppositeSides",
                                                  "parallel",
                                                  "parallelogram",
@@ -178,6 +182,7 @@ inline constexpr string_view ADGLIB_SYMBOLS[] = {"between",
                                                  "reciprocal",
                                                  "rectangle",
                                                  "rightAngle",
+                                                 "sameAngleType",
                                                  "sameBetweenness",
                                                  "sameOrientation",
                                                  "sameSide",

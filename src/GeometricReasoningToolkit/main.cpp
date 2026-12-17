@@ -74,6 +74,7 @@ static string FactWords(const Fact& f) {
     if (p == CONCYCLIC && x.size() == 4) return m(x[0]) + " lies on the circle through " + m(x[1]) + ", " + m(x[2]) + ", " + m(x[3]);
     if (p == SAME_ORIENTATION && x.size() == 6) return m(x[0] + x[1] + x[2]) + " and " + m(x[3] + x[4] + x[5]) + " have the same orientation";
     if (p == SAME_ANGLE_TYPE && x.size() == 6) return "the angles " + m(x[1] + x[0] + x[2]) + " and " + m(x[4] + x[3] + x[5]) + " are both acute, both right or both obtuse";
+    if (p == OBTUSE && x.size() == 3) return "the angle " + m(x[0] + x[1] + x[2]) + " is obtuse";
     if (p == SAME_BETWEENNESS && x.size() == 6) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]) + " exactly when " + m(x[4]) + " lies between " + m(x[3]) + " and " + m(x[5]);
     if (p == BETWEEN && x.size() == 3) return m(x[1]) + " lies strictly between " + m(x[0]) + " and " + m(x[2]);
     if (p == BETWEEN_NON_STRICT && x.size() == 3) return m(x[1]) + " lies between " + m(x[0]) + " and " + m(x[2]);
