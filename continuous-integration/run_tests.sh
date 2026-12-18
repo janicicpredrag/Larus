@@ -6,7 +6,7 @@
 # Each problem is run with each of the engines of its suite (see SUITES below):
 #   tests/                   stl, smtbv -i, geo: must be proved
 #   tests_function_symbols/  smtufbv, geo:      must be proved
-#   tests_unprovable/        stl, smtbv:        must not be proved
+#   tests_unprovable/        stl, smtbv, geo:   must not be proved
 # In a git checkout, only the problems tracked by git are run.
 # A proved problem is also checked by Rocq (-vrocq) when `rocq` is in the PATH.
 # known_failures.txt lists the runs that are expected to fail for now, and the problems that
@@ -35,7 +35,8 @@ tests|-egeo|Theorem|20
 tests_function_symbols|-esmtufbv -m8 -p40 -n3|Theorem|60
 tests_function_symbols|-egeo|Theorem|20
 tests_unprovable|-estl|Unknown|10
-tests_unprovable|-esmtbv|Unknown|10"
+tests_unprovable|-esmtbv|Unknown|10
+tests_unprovable|-egeo|Unknown|10"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
