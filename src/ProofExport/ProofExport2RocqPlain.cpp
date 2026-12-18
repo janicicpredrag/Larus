@@ -64,21 +64,27 @@ string ProofExport2RocqPlain::TermStr(const string &smt, const map<string, strin
 
 // ---------------------------------------------------------------------------------------
 
+// a predicate applied to arguments, in Rocq: the equality of Larus (eqnative) is =, a negated predicate is ~ p
+static string PredStr(const string &pred, const vector<string> &args) {
+  // the engine geo names the negated predicates not__p (not__eq for <>) in its substitution steps
+  if (pred.rfind("not__", 0) == 0) {
+    string p = pred.substr(5);
+    return PredStr(PREFIX_NEGATED + (p == "eq" ? EQ_NATIVE_NAME : p), args);
+  }
+  if (pred == EQ_NATIVE_NAME && args.size() == 2) return args[0] + " = " + args[1];
+  if (pred == PREFIX_NEGATED + EQ_NATIVE_NAME && args.size() == 2) return args[0] + " <> " + args[1];
+  string s = pred.find(PREFIX_NEGATED) == 0 ? "~ " + pred.substr(PREFIX_NEGATED.size()) : pred;
+  for (auto &a : args) s += " " + a;
+  return s;
+}
+
 string ProofExport2RocqPlain::FactStr(const Fact &f, const map<string, string> *sub) const {
   if (f.GetName() == sBOT) return "False";
   if (f.GetName() == sTOP) return "True";
-  if (f.GetName() == EQ_NATIVE_NAME)
-    return TermStr(f.GetArg(0).ToSMTString(), sub) + " = " + TermStr(f.GetArg(1).ToSMTString(), sub);
-  if (f.GetName() == PREFIX_NEGATED + EQ_NATIVE_NAME)
-    return TermStr(f.GetArg(0).ToSMTString(), sub) + " <> " + TermStr(f.GetArg(1).ToSMTString(), sub);
-  string s;
-  if (f.GetName().find(PREFIX_NEGATED) == 0)
-    s = "~ " + f.GetName().substr(PREFIX_NEGATED.size());
-  else
-    s = f.GetName();
+  vector<string> args;
   for (size_t i = 0; i < f.GetArity(); i++)
-    s += " " + TermStr(f.GetArg(i).ToSMTString(), sub);
-  return s;
+    args.push_back(TermStr(f.GetArg(i).ToSMTString(), sub));
+  return PredStr(f.GetName(), args);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -283,15 +289,18 @@ bool ProofExport2RocqPlain::EqLemma(const MP_Step &mp, string &lemma, string &st
   if (in.size() < 2 || i >= n || !vars(n + 1)) return false;
   bool fun = IsFunction(mpT, f);
   string qv, a1, a2;
+  vector<string> v1, v2;
   for (size_t j = 0; j < n; j++) {
     qv += " " + Letter(j);
     a1 += " " + Letter(j);
     a2 += " " + (j == i ? string("X") : Letter(j));
+    v1.push_back(Letter(j));
+    v2.push_back(j == i ? string("X") : Letter(j));
   }
   lemma = a;
   statement = "Lemma " + a + " : forall" + qv + " X : MyT, " + Letter(i) + " = X -> " +
-              (fun ? "(" + f + a1 + ") = (" + f + a2 + ")" : "(" + f + a1 + ") -> (" + f + a2 + ")") +
-              ".\nProof. intros; subst; " + (fun ? "reflexivity" : "assumption") + ". Qed.";
+              (fun ? "(" + f + a1 + ") = (" + f + a2 + ")" : "(" + PredStr(f, v1) + ") -> (" + PredStr(f, v2) + ")") +
+              ".\nProof. intros; subst; " + (fun ? "reflexivity" : "first [ assumption | reflexivity ]") + ". Qed.";
   return true;
 }
 
@@ -324,9 +333,7 @@ string ProofExport2RocqPlain::EqTerm(const MP_Step &mp) const {
     prem = {v[i] + " = " + v[n]};
     string f = lemma.substr(0, k);
     if (!IsFunction(mpT, f)) {
-      string fact = f;
-      for (size_t j = 0; j < n; j++) fact += " " + v[j];
-      prem.push_back(fact);
+      prem.push_back(PredStr(f, vector<string>(v.begin(), v.begin() + n)));
     }
   }
   string t = "(" + lemma;
@@ -625,6 +632,9 @@ void ProofExport2RocqPlain::OutputProofEnd(ofstream &outfile, const CaseSplit *c
   outfile << Ind(level) << "destruct " << h << " as " << pat << "." << endl;
   for (size_t i = 0; i < cs->GetNumOfCases(); i++) {
     map<string, string> saved = mKnown;
+    // destruct removed h from the context: a fact known by it must be proved again (by a step of its own)
+    for (auto it = mKnown.begin(); it != mKnown.end();)
+      it = it->second == h ? mKnown.erase(it) : std::next(it);
     const DNFFormula &c = cs->GetCases()[i];
     if (c.GetSize() == 1 && c.GetElement(0).GetSize() > 1) {
       for (size_t j = 0; j < c.GetElement(0).GetSize(); j++) mKnown[FactStr(c.GetElement(0).GetElement(j))] = names[i][j];
