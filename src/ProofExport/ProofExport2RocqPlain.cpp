@@ -536,6 +536,11 @@ void ProofExport2RocqPlain::OutputProof(ofstream &outfile, const CLProof &p, uns
                a.find("eq_sym") != string::npos || a == "eq_refl" || a == "eq_trans") {
       // equality steps: a lemma of the file (those of the geo engine), otherwise congruence (built in)
       term = EqTerm(mp);
+      // a premise not known as a fact may have been inlined by Larus (e.g. a fact by a symmetry lemma, an equality
+      // by an axiom f(A,B) = f(B,A)): the lemma is applied, so that each premise is a goal of its own
+      string lemma, statement;
+      if (EqLemma(mp, lemma, statement))
+        tactic = "first [ (eapply (" + lemma + args + "); " + PREMISE_TAC + ") | " + FALLBACK + " ]";
     } else {
       term = AxiomTerm(mp, numUniv);
       tactic = "(eapply (" + a + args + "); " + PREMISE_TAC + ")";
