@@ -94,8 +94,8 @@ Larus reports its result as a status of the SZS ontology of TPTP:
    - `% SZS status Inappropriate`: wrong parameters or input (an error message says why);
    - `% SZS status Error`: the input file cannot be read.
 
-The proofs are written to the folder `proofs/` of the current directory, which must exist:
-without it Larus still proves but writes no proof file.
+The proofs are written to the folder `proofs/` of the current directory; Larus makes it if it
+does not exist (not with `-noproof`).
 
 ## Usage 
 
@@ -176,7 +176,7 @@ a condensed proof and an illustration of the proof (made with GCLC, if it is in 
  Running the following command in the Larus directory:
  `./larus -esmtbv -vrocq -m18 benchmarks/tptp-problems/euclid-native-eq/008_proposition_03.p`
  uses Z3 smt solver to find a proof starting by looking for a proof of length 18, then the proof is checked by Rocq.
- The proofs are written in the `proofs` subdirectory (that is supposed to exist prior to invoking the prover).
+ The proofs are written in the `proofs` subdirectory (made by Larus if it does not exist).
  
 ```
 
@@ -297,7 +297,7 @@ In each particular invocation of larus, the absolute path to your Isabelle bin f
 `./larus myexample -visa "~/Isabelle2024/bin/"`
 
 If this folder is not given, then larus does not verify the generated proof (nor it generates the file `Larus.thy`). 
-In both cases (whether or not the folder is given), if the option `-visa` is used, larus will generate a file with Isabelle proof of your theorem, in the subfolder `proofs` (which is assumed to exist), under the name that contains the name of the input file. 
+In both cases (whether or not the folder is given), if the option `-visa` is used, larus will generate a file with Isabelle proof of your theorem, in the subfolder `proofs`, under the name that contains the name of the input file. 
 
 ## Hints 
 

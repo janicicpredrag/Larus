@@ -2,6 +2,8 @@
 #include <iomanip>
 #include <string>
 #include <string.h>
+#include <filesystem>
+#include <system_error>
 #include "CLTheory/Theory.h"
 #include "hammering.h"
 #include "import.h"
@@ -294,6 +296,15 @@ int main(int argc, char **argv) {
     return -1;
   }
 
+  // the proofs (and the files of the proof assistants) are written to proofs/: made if it does not exist
+  if (!params.mbNoProof) {
+    std::error_code ec;
+    std::filesystem::create_directories(OUTPUT_FOLDER, ec);
+    if (ec)
+      cout << "Warning: cannot create the folder " << OUTPUT_FOLDER << " (" << ec.message()
+           << "); no proof file will be written." << endl;
+  }
+
   Timer timer;
   Theory T;
   CLFormula theorem;
@@ -467,7 +478,8 @@ void printHelp() {
   cout << "   -gclcp               for generating a GCLC illustration of the"   << endl;
   cout << "                        proof based on illustrations of predicates." << endl << endl;
   cout << "Output: the proofs are written to the folder proofs/ of the current" << endl;
-  cout << "directory. For an ADGlib conjecture (one that includes ADGlib and"    << endl;
+  cout << "directory (made if it does not exist)."                              << endl;
+  cout << "For an ADGlib conjecture (one that includes ADGlib and"    << endl;
   cout << "uses only its symbols), with any engine, the LaTeX proof also has"   << endl;
   cout << "the statement in words, the figure of the premises, the condensed"    << endl;
   cout << "proof and the proof illustration (made with gclc, if in the PATH)."   << endl;

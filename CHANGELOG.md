@@ -25,6 +25,7 @@ the later sections group the changes by period.
   of its proof step to the axiom it names.
 - `-u` filters out the premises as well as the axioms.
 - An unused universally quantified variable is a warning, not an error.
+- The folder `proofs/` is made if it does not exist.
 - A failed verification by a proof assistant is reported, with a non-zero exit status.
 
 ### Proof export
