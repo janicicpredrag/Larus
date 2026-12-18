@@ -51,6 +51,23 @@ sudo apt install ./larus_*.deb
 The package installs `larus` in `/usr/bin` and examples in `/usr/share/larus/examples`.
 `sudo apt remove larus` uninstalls it.
 
+### Docker
+
+The image [`jnarboux/larus`](https://hub.docker.com/r/jnarboux/larus) on Docker Hub has Larus
+with all the tools it can call, except URSA, MiniZinc, Prover9, Isabelle and Mizar: z3,
+Rocq 9.1.1 (with its standard library and the Larus tactics, so `-vrocq` works in any folder),
+Vampire 5.1.2 (`-h`) and GCLC (figures). `latest` follows `master`, and each tag `v*` has an image
+of the same name. The image is for amd64; on Apple Silicon, Docker runs it through emulation.
+
+To prove a problem of the current folder, with the proofs written to `proofs/` in this folder:
+
+```bash
+docker run --rm -v "$PWD":/work -u "$(id -u):$(id -g)" jnarboux/larus -estl -vrocq problem.p
+```
+
+The examples are in `/usr/share/larus/examples` in the image.
+To build the image from the sources: `docker build -t larus .`
+
 ### Linux and macOS: binaries
 
 The same runs of the continuous integration also provide the binaries alone, in the artifacts

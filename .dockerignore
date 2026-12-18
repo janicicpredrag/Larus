@@ -1,0 +1,13 @@
+# only what the image needs
+*
+!Makefile
+!src
+!continuous-integration/check.sh
+!continuous-integration/tests
+!continuous-integration/tests_unprovable
+!LICENSE
+!README.md
+**/*.o
+**/*.d
+**/*.dep
+!proofs/general_tactics.v
