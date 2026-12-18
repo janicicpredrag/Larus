@@ -26,18 +26,53 @@ Journal of Automated Reasoning, 2025, 69 (29).  [⟨0.1007/s10817-025-09742-9⟩
 This software is distributed under the licence GPLv3.
 
 ## Install
-Larus is written in the C++ programming language. 
-To build it, just type `make` in the root folder. 
 
-On macOS, Larus can also be installed with [Homebrew](https://brew.sh), built from the latest `master`
-(this also installs `z3`):
+### macOS: Homebrew
+
+Larus can be installed with [Homebrew](https://brew.sh). Homebrew builds it from the latest
+`master` and also installs `z3`:
 
 ```bash
 brew install --HEAD jnarboux/larus/larus
 ```
 
-Binaries for Linux and macOS are built by the continuous integration at each commit
-(GitHub Actions, workflow *Build*).
+To update it to the latest `master`: `brew upgrade --fetch-HEAD larus`.
+
+### Debian and Ubuntu: package
+
+The continuous integration (GitHub Actions, workflow *Build*) builds a Debian package
+`larus_<version>_amd64.deb` at each commit: download the artifact `larus-linux-x86_64` of a run
+(this needs a GitHub account), unzip it, then install the package with `apt`, which also installs `z3`:
+
+```bash
+sudo apt install ./larus_*.deb
+```
+
+The package installs `larus` in `/usr/bin` and examples in `/usr/share/larus/examples`.
+`sudo apt remove larus` uninstalls it.
+
+### Linux and macOS: binaries
+
+The same runs of the continuous integration also provide the binaries alone, in the artifacts
+`larus-linux-x86_64` (`larus-linux-x86_64.tar.gz`) and `larus-macos-arm64`
+(`larus-macos-arm64.tar.gz`, for Apple Silicon). Put `larus` in a folder of your `PATH`.
+For a tag `v*`, the package and the binaries are also attached to the GitHub release.
+
+### Build from sources
+
+Larus is written in C++17 and needs only a C++ compiler (g++ or clang++) and `make`:
+
+```bash
+git clone https://github.com/janicicpredrag/Larus.git
+cd Larus
+make
+```
+
+This builds `./larus`. Other targets:
+   - `make debug`: `./larus-debug`, without optimizations;
+   - `make check`: quick tests with the `stl` engine, which needs no external tool;
+   - `make rocq`: compiles the Rocq tactics used by `-vrocq`;
+   - `make help`: the list of targets.
 
 ### Dependencies
 
