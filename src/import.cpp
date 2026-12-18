@@ -752,6 +752,7 @@ ReturnValue ReadTPTPConjecture(const string inputFile, proverParams &params,
   Fact justification;
 
   unsigned skipped = 0;   // cnf, tff, ... statements are ignored, as before
+  bool hintsIgnored = false;
   for (const string &s : statements) {
     if (s.compare(0, 4, "fof(") != 0) {
       skipped++;
@@ -801,6 +802,14 @@ ReturnValue ReadTPTPConjecture(const string inputFile, proverParams &params,
         cout << "       Conjecture:   " << theorem << endl;
 
       } else if (type == eHint) {
+        // only the SMT and URSA engines use hints: the others ignore them, instead of rejecting the problem
+        // for a hint they would not use (e.g. one with function symbols, which only smtufbv accepts)
+        if (params.eEngine == eSTL_ProvingEngine || params.eEngine == eGEO_ProvingEngine) {
+          if (!hintsIgnored)
+            cout << "Warning: the hints are ignored by this proving engine." << endl;
+          hintsIgnored = true;
+          continue;
+        }
         hint = cl;
 
         // hintFact can be only a ground fact over the signature
