@@ -24,6 +24,8 @@ install -D -m 755 "$binary" "$pkg/usr/bin/larus"
 strip "$pkg/usr/bin/larus"
 install -d "$pkg/usr/share/doc/larus" "$pkg/usr/share/larus/examples"
 install -m 644 "$root/README.md" "$pkg/usr/share/doc/larus/"
+gzip -9n < "$root/CHANGELOG.md" > "$pkg/usr/share/doc/larus/changelog.gz"
+chmod 644 "$pkg/usr/share/doc/larus/changelog.gz"
 install -m 644 "$root"/continuous-integration/tests/*.p "$pkg/usr/share/larus/examples/"
 cat > "$pkg/usr/share/doc/larus/copyright" <<COPYRIGHT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
