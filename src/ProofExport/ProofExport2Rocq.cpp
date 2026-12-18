@@ -240,12 +240,57 @@ void ProofExport2Rocq::OutputEpilogue(ofstream &outfile) {
 }
 
 string Indent(unsigned level) { return (string(3 * level, ' ')); }
+
+// A step by a substitution axiom <pred>EqSub<k> (pred(A1..An) & Ak = X => pred(A1..X..An), or for a function
+// symbol f: Ak = X => f(..Ak..) = f(..X..)) may have premises that Larus inlined, e.g. pred(...) obtained by a
+// symmetry lemma and Ak = X by an equational axiom. congruence cannot redo the former, inline_lemma_solver
+// cannot rewrite: each premise is therefore asserted first, so that congruence then only has to rewrite.
+void ProofExport2Rocq::OutputEqSubPremises(ofstream &outfile, const MP_Step &mp, unsigned level) {
+  const string &name = mp.axiomName;
+  size_t pos = name.find("EqSub");
+  if (pos == string::npos || pos == 0 || !mp.new_witnesses.empty())
+    return;
+  const vector<pair<string, string>> &inst = mp.instantiation;
+  unsigned k;
+  try { k = stoul(name.substr(pos + 5)); } catch (...) { return; }
+  if (inst.size() < 2 || k + 1 >= inst.size())
+    return;
+  string pred = name.substr(0, pos);
+  string X = beautify(inst.back().second);
+
+  auto assertPremise = [&](const string &fact) {
+    outfile << Indent(level) << "assert (" << fact << ") by (congruence || inline_lemma_solver)." << endl;
+  };
+  // the substituted fact, only for a predicate (for a function symbol, the conclusion is an equality)
+  bool predicate = mp.conclusion.GetSize() == 1 && mp.conclusion.GetElement(0).GetSize() == 1 &&
+                   mp.conclusion.GetElement(0).GetElement(0).GetName() == pred;
+  if (predicate) {
+    vector<string> args;
+    for (size_t j = 0; j + 1 < inst.size(); j++)
+      args.push_back(beautify(inst[j].second));
+    string fact;
+    if (pred == EQ_NATIVE_NAME && args.size() == 2)
+      fact = args[0] + " = " + args[1];
+    else if (pred == PREFIX_NEGATED + EQ_NATIVE_NAME && args.size() == 2)
+      fact = args[0] + " <> " + args[1];
+    else {
+      bool negated = pred.find(PREFIX_NEGATED) == 0;
+      fact = negated ? "~ " + pred.substr(PREFIX_NEGATED.size()) : pred;
+      for (const string &a : args)
+        fact += " " + a;
+    }
+    assertPremise(fact);
+  }
+  assertPremise(beautify(inst[k].second) + " = " + X);
+}
 // ---------------------------------------------------------------------------------
 
 void ProofExport2Rocq::OutputProof(ofstream &outfile, const CLProof &p,
                                   unsigned level) {
   for (size_t i = 0, size = p.NumOfMPs(); i < size; i++) {
     vector<pair<string, string>> new_witnesses = p.GetMP(i).new_witnesses;
+
+    OutputEqSubPremises(outfile, p.GetMP(i), level);
 
     if (new_witnesses.size() > 0)
       outfile << Indent(level) << "let Tf:=fresh in" << endl;

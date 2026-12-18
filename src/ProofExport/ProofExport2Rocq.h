@@ -16,6 +16,7 @@ private:
                        const string &name);
   void OutputPrologue(ofstream &outfile, Theory &T, const CLProof &p,
                       proverParams &params);
+  void OutputEqSubPremises(ofstream &outfile, const MP_Step &mp, unsigned level);
   void OutputProof(ofstream &outfile, const CLProof &p, unsigned level);
   void OutputEpilogue(ofstream &outfile);
   void OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level);
