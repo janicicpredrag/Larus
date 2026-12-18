@@ -25,6 +25,16 @@ This software is distributed under the licence GPLv3.
 Larus is written in the C++ programming language. 
 To build it, just type `make` in the root folder. 
 
+On macOS, Larus can also be installed with [Homebrew](https://brew.sh), built from the latest `master`
+(this also installs `z3`):
+
+```bash
+brew install --HEAD jnarboux/larus/larus
+```
+
+Binaries for Linux and macOS are built by the continuous integration at each commit
+(GitHub Actions, workflow *Build*).
+
 ### Dependencies
 
 Larus can use the following external tools : 
