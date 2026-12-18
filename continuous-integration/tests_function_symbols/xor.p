@@ -6,4 +6,4 @@ fof(cn, conjecture, (![X,X1,X2,Y,Y1] :
         ((X1=xor(X,Y) & Y1=xor(X1,Y) & X2=xor(X1,Y1)) => X2=Y))).
 
 % can be proved with:
-% -esmtufbv  -l100  -m5 -t -vcoq
+% -esmtufbv  -l100  -m5 -t -vrocq

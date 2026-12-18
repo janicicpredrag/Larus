@@ -1,11 +1,11 @@
-#ifndef PROOFEXPORT2COQ_H
-#define PROOFEXPORT2COQ_H
+#ifndef PROOFEXPORT2ROCQ_H
+#define PROOFEXPORT2ROCQ_H
 
 #include "ProofExport.h"
 
-class ProofExport2Coq : public ProofExport {
+class ProofExport2Rocq : public ProofExport {
 public:
-  ProofExport2Coq();
+  ProofExport2Rocq();
 
 private:
   void OutputFact(ofstream &outfile, const Fact &f);
@@ -31,4 +31,4 @@ private:
   const CLProof *mpTheorem = nullptr;   // the proof of the theorem (its goal, for the witnesses of exists)
 };
 
-#endif // PROOFEXPORT2COQ_H
+#endif // PROOFEXPORT2ROCQ_H

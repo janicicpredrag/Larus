@@ -1,8 +1,8 @@
 #include <cctype>
 #include "CLTheory/Formula.h"
 #include "CLTheory/Theory.h"
-#include "ProofExport/ProofExport2Coq.h"
-#include "ProofExport/ProofExport2CoqPlain.h"
+#include "ProofExport/ProofExport2Rocq.h"
+#include "ProofExport/ProofExport2RocqPlain.h"
 #include "ProofExport/ProofExport2Mizar.h"
 #include "ProofExport/ProofExport2GCLC.h"
 #include "ProofExport/ProofExport2GCLC_predicates.h"
@@ -501,33 +501,33 @@ ReturnValue ProveTheorem(proverParams &params, Theory &T, ProvingEngine &engine,
          string sFileName("std::cout");
          ex.ToFile(T, proof, sFileName, params);
       }
-      if (params.mbCoq && params.number_of_abducts == 0) {
-        ProofExport2Coq excoq;
+      if (params.mbRocq && params.number_of_abducts == 0) {
+        ProofExport2Rocq exrocq;
         string sFileName3(OUTPUT_FOLDER + "PROOF" + fileName + ".v");
-        excoq.ToFile(T, proof, sFileName3, params);
-        cout << "Verifying Coq proof ... " << flush;
-        string s = "coqc -R proofs src -q  " + sFileName3;
+        exrocq.ToFile(T, proof, sFileName3, params);
+        cout << "Verifying Rocq proof ... " << flush;
+        string s = "rocq compile -R proofs src -q  " + sFileName3;
         int rv = system(s.c_str());
         if (!rv) {
-          cout << "CoqCorrect!";
+          cout << "RocqCorrect!";
         } else {
-          cout << "CoqWrong!";
+          cout << "RocqWrong!";
           params.mbVerificationFailed = true;
         }
         cout << endl << endl;
       }
-      if (params.mbCoqPlain && params.number_of_abducts == 0) {
-        ProofExport2CoqPlain excoq;
+      if (params.mbRocqPlain && params.number_of_abducts == 0) {
+        ProofExport2RocqPlain exrocq;
         string sFileName3(OUTPUT_FOLDER + "PROOF" + fileName + "plain.v");
-        excoq.ToFile(T, proof, sFileName3, params);
-        cout << "Verifying Coq proof (no libraries; " << excoq.mNumTerms << " of " << excoq.mNumSteps
+        exrocq.ToFile(T, proof, sFileName3, params);
+        cout << "Verifying Rocq proof (no libraries; " << exrocq.mNumTerms << " of " << exrocq.mNumSteps
              << " steps as proof terms) ... " << flush;
-        string s = "coqc -q " + sFileName3;
+        string s = "rocq compile -q " + sFileName3;
         int rv = system(s.c_str());
         if (!rv) {
-          cout << "CoqPlainCorrect!";
+          cout << "RocqPlainCorrect!";
         } else {
-          cout << "CoqPlainWrong!";
+          cout << "RocqPlainWrong!";
           params.mbVerificationFailed = true;
         }
         cout << endl << endl;

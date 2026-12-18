@@ -95,7 +95,7 @@ Tactic Notation "by" "cases" "on" constr(t) :=
 
 Ltac inline_lemma_solver := intros;eauto 3 with Sym || (strong_spliter; eauto 4 with Sym || congruence).
 
-Require Export Classical.
+From Stdlib Require Export Classical.
 
 Lemma eq_neg_elim : forall {T:Type} (A B:T), A=B -> A<>B -> False.
 Proof.

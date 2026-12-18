@@ -42,7 +42,7 @@ function symbols.
 
 Output, in `proofs/`:
 - No files of the engine's own: the proof is converted into Larus's `CLProof` and exported by Larus only:
-  `PROOF<name>pGEO0.tex`, plus `-vcoq` and the other export options.
+  `PROOF<name>pGEO0.tex`, plus `-vrocq` and the other export options.
 - For an ADGlib conjecture: the figure files in `FIGURE<name>/` (`larus_conjecture_*`: the construction plan, the
   figure of the premises, the statement in words, the proof illustration and its animation, as GCLC files and TikZ).
 

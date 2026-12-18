@@ -41,8 +41,8 @@ SOURCES += src/main.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibProofCondensed.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.cpp \
-    src/ProofExport/ProofExport2Coq.cpp \
-    src/ProofExport/ProofExport2CoqPlain.cpp \
+    src/ProofExport/ProofExport2Rocq.cpp \
+    src/ProofExport/ProofExport2RocqPlain.cpp \
     src/ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.cpp \
     src/ProofExport/ProofExport2Isabelle.cpp \
     src/ProofExport/ProofExport2LaTeX.cpp \
@@ -80,8 +80,8 @@ HEADERS += \
     src/ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.h \
     src/ProvingEngine/STL_Engine/STL_ProvingEngine.h \
     src/ProofExport/ProofExport.h \
-    src/ProofExport/ProofExport2Coq.h \
-    src/ProofExport/ProofExport2CoqPlain.h \
+    src/ProofExport/ProofExport2Rocq.h \
+    src/ProofExport/ProofExport2RocqPlain.h \
     src/ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h \
     src/ProofExport/ProofExport2Isabelle.h \
     src/ProofExport/ProofExport2LaTeX.h \

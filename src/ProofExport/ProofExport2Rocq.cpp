@@ -1,16 +1,16 @@
 #include <functional>
 #include <sstream>
-#include "ProofExport2Coq.h"
+#include "ProofExport2Rocq.h"
 #include "CLProof/CLProof.h"
 #include "CLTheory/Formula.h"
 
 using namespace std;
 
-ProofExport2Coq::ProofExport2Coq() {}
+ProofExport2Rocq::ProofExport2Rocq() {}
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::modifyWitnessName(string w) {
+void ProofExport2Rocq::modifyWitnessName(string w) {
   string s;
   s = "w";
   unsigned counter = mWitnesses.size();
@@ -22,7 +22,7 @@ void ProofExport2Coq::modifyWitnessName(string w) {
 
 // ---------------------------------------------------------------------------------
 
-string ProofExport2Coq::beautify(const string& w) {
+string ProofExport2Rocq::beautify(const string& w) {
   if (mWitnesses.find(w) != mWitnesses.end())
     return (mWitnesses.find(w)->second);
   return w;
@@ -30,7 +30,7 @@ string ProofExport2Coq::beautify(const string& w) {
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputCLFormula(ofstream &outfile, const CLFormula &cl,
+void ProofExport2Rocq::OutputCLFormula(ofstream &outfile, const CLFormula &cl,
                                       const string & /*name*/) {
   // outfile << "Theorem " << name << " : ";
   if (cl.GetNumOfUnivVars() > 0) {
@@ -64,7 +64,7 @@ void ProofExport2Coq::OutputCLFormula(ofstream &outfile, const CLFormula &cl,
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputFact(ofstream &outfile, const Fact &f) {
+void ProofExport2Rocq::OutputFact(ofstream &outfile, const Fact &f) {
   if (f.GetName().compare(sBOT) == 0) {
     outfile << "False";
   } else if (f.GetName().compare(sTOP) == 0) {
@@ -89,17 +89,17 @@ void ProofExport2Coq::OutputFact(ofstream &outfile, const Fact &f) {
 }
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputImplication(ofstream &outfile) {
+void ProofExport2Rocq::OutputImplication(ofstream &outfile) {
   outfile << " -> ";
 }
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputAnd(ofstream &outfile) { outfile << " /\\ "; }
+void ProofExport2Rocq::OutputAnd(ofstream &outfile) { outfile << " /\\ "; }
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputOr(ofstream &outfile) { outfile << " \\/ "; }
+void ProofExport2Rocq::OutputOr(ofstream &outfile) { outfile << " \\/ "; }
 
 // ---------------------------------------------------------------------------------
 string repeat(int n, string s) {
@@ -109,7 +109,7 @@ string repeat(int n, string s) {
   return os.str();
 }
 //-----------------------------------------------------------------------------------
-void ProofExport2Coq::OutputPrologue(ofstream &outfile, Theory &T,
+void ProofExport2Rocq::OutputPrologue(ofstream &outfile, Theory &T,
                                      const CLProof &p,
                                      proverParams & /*params*/) {
 
@@ -123,7 +123,7 @@ void ProofExport2Coq::OutputPrologue(ofstream &outfile, Theory &T,
 
   outfile << "Require Import src.general_tactics." << endl;
   // if (params.mbExcludedMiddle) TODO FIX This
-  outfile << "Require Import Classical." << endl;
+  outfile << "From Stdlib Require Import Classical." << endl;
   outfile << endl;
   outfile << "Section Sec." << endl << endl;
 
@@ -161,7 +161,7 @@ void ProofExport2Coq::OutputPrologue(ofstream &outfile, Theory &T,
     }
   }
   // The axioms Larus may inline (simple, or simple up to function symbols with the UFBV engine) are hints,
-  // so that the tactics (applying, inline_lemma_solver) can redo inlined premises in Coq.
+  // so that the tactics (applying, inline_lemma_solver) can redo inlined premises in Rocq.
   outfile << endl;
   for (size_t i = 0, size = T.NumberOfOriginalAxioms(); i < size; i++) {
     const CLFormula &ax = get<0>(T.OriginalAxiom(i));
@@ -234,7 +234,7 @@ void ProofExport2Coq::OutputPrologue(ofstream &outfile, Theory &T,
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputEpilogue(ofstream &outfile) {
+void ProofExport2Rocq::OutputEpilogue(ofstream &outfile) {
   outfile << "Qed." << endl << endl;
   outfile << "End Sec." << endl;
 }
@@ -242,7 +242,7 @@ void ProofExport2Coq::OutputEpilogue(ofstream &outfile) {
 string Indent(unsigned level) { return (string(3 * level, ' ')); }
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputProof(ofstream &outfile, const CLProof &p,
+void ProofExport2Rocq::OutputProof(ofstream &outfile, const CLProof &p,
                                   unsigned level) {
   for (size_t i = 0, size = p.NumOfMPs(); i < size; i++) {
     vector<pair<string, string>> new_witnesses = p.GetMP(i).new_witnesses;
@@ -347,7 +347,7 @@ void ProofExport2Coq::OutputProof(ofstream &outfile, const CLProof &p,
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputProofEnd(ofstream &outfile, const CaseSplit *cs,
+void ProofExport2Rocq::OutputProofEnd(ofstream &outfile, const CaseSplit *cs,
                                      unsigned level) {
   outfile << Indent(level) << "by cases on (";
   for (size_t i = 0, size = cs->GetNumOfCases(); i < size; i++) {
@@ -368,7 +368,7 @@ void ProofExport2Coq::OutputProofEnd(ofstream &outfile, const CaseSplit *cs,
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputProofEnd(ofstream &outfile,
+void ProofExport2Rocq::OutputProofEnd(ofstream &outfile,
                                      const ByAssumption *ba,
                                      unsigned level) {
   //  outfile << "from ";
@@ -401,7 +401,7 @@ static string Subst(const string &s, const map<string, string> &s1, const map<st
 // ---------------------------------------------------------------------------------
 
 // "exists t1, .., tn; " if the facts f are an instance of a disjunct of the goal of the theorem (with exists); otherwise ""
-string ProofExport2Coq::Witnesses(const CLProof &p, const ConjunctionFormula &f) {
+string ProofExport2Rocq::Witnesses(const CLProof &p, const ConjunctionFormula &f) {
   const CLFormula &th = p.GetTheorem();
   size_t n = th.GetNumOfExistVars();
   if (n == 0 || f.GetSize() == 0) return "";
@@ -452,14 +452,14 @@ string ProofExport2Coq::Witnesses(const CLProof &p, const ConjunctionFormula &f)
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputProofEnd(ofstream &outfile, const EFQ * /*efq*/,
+void ProofExport2Rocq::OutputProofEnd(ofstream &outfile, const EFQ * /*efq*/,
                                      unsigned level) {
   outfile << Indent(level) << "contradict. " << endl;
 }
 
 // ---------------------------------------------------------------------------------
 
-void ProofExport2Coq::OutputProofEnd(ofstream &outfile, const ByNegIntro *bni,
+void ProofExport2Rocq::OutputProofEnd(ofstream &outfile, const ByNegIntro *bni,
                                      unsigned level) {
   outfile << Indent(level) << "assert (~ ";
   OutputFact(outfile, bni->GetAssumption());

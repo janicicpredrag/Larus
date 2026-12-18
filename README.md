@@ -50,7 +50,7 @@ FOL provers for hammering:
    - Prover9 (https://github.com/ai4reason/Prover9)
    
 Proof assistants for verification of generated proofs:
-   - Coq (https://coq.inria.fr/)
+   - Rocq, formerly Coq (https://rocq-prover.org/)
    - Mizar (http://mizar.org/)
    - Isabelle (https://isabelle.in.tum.de/)
 
@@ -62,7 +62,7 @@ MiniZinc with or-tools is invoked when the option `-eminizinc` is used.
 Vampire is invoked when the option `-h` is used.
 Prover9 is invoked when the option `-r` is used with appropriate prover invokation string.
 
-Coq is invoked when the option `-vcoq`is used.
+Rocq is invoked when the option `-vrocq` is used (`-vcoq` is still accepted).
 Mizar is invoked when the option `-vmizar`is used.
 Isabelle is invoked when the option `-visa`is used.
  
@@ -80,7 +80,7 @@ otherwise:
 
 ## Usage 
 
-`larus -l<time limit> -f<format> -s -e<stl|ursa|smtlia|smtbv> -n<max nesting> -p<max proof length> -vcoq filename `
+`larus -l<time limit> -f<format> -s -e<stl|ursa|smtlia|smtbv> -n<max nesting> -p<max proof length> -vrocq filename `
 
    `-l<time limit>`       for time limit; example: -l10; default: 10s
 
@@ -126,8 +126,8 @@ otherwise:
                           is reached; the output file name is input name plus suffix '_fh'
                           default: false
 
-   `-v<prover>`           for generating and verifying the proof by an interactive theorem prover (coq, mizar);
-                          example: `-vcoq`; default: none
+   `-v<prover>`           for generating and verifying the proof by an interactive theorem prover (rocq, rocqplain, mizar, isa);
+                          example: `-vrocq`; default: none
  
    `-b<number of abducts>` number of abducts; default: 0
                           (support for abducts is not implemented for stl/ursa proving engines)
@@ -142,8 +142,8 @@ otherwise:
 ## Example
  
  Running the following command in the Larus directory:
- `./larus -esmtbv -vcoq -m18 benchmarks/tptp-problems/euclid-native-eq/008_proposition_03.p`
- uses Z3 smt solver to find a proof starting by looking for a proof of length 18, then the proof is checked by Coq.
+ `./larus -esmtbv -vrocq -m18 benchmarks/tptp-problems/euclid-native-eq/008_proposition_03.p`
+ uses Z3 smt solver to find a proof starting by looking for a proof of length 18, then the proof is checked by Rocq.
  The proofs are written in the `proofs` subdirectory (that is supposed to exist prior to invoking the prover).
  
  ``` 
@@ -209,19 +209,20 @@ Best found proof: of the length 18
 The proof found size (without assumptions): 5
 
 Done! (simplified proof length without assumptions: 4)
-Verifying Coq proof ... Correct!
+Verifying Rocq proof ... RocqCorrect!
 Elapsed time: 0.188085
 % SZS status Theorem 
  ```
 
-## Checking proofs using Coq
+## Checking proofs using Rocq
 
-In order to check the output using Coq first you need to compile the Coq tactics necessary for checking the proofs (tactics have been tested with Coq 8.11):
+In order to check the output using Rocq (formerly Coq) first you need to compile the Rocq tactics necessary for checking the proofs (`make rocq` in the root folder, or):
 `cd proofs`
 `./configure.sh`
 `make`
 
-The option `-vcoq` generates a `.v` file in the `proofs` directory and compiles it using the version of Coq found in the path.
+The option `-vrocq` generates a `.v` file in the `proofs` directory and compiles it with `rocq compile` (Rocq 9 or later in the path).
+The option `-vrocqplain` generates a proof that needs no library, not even the tactics above.
 
 ## Checking proofs using Isabelle
 

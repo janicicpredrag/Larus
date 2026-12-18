@@ -1,6 +1,6 @@
 #include <cstdlib>
 #include <sstream>
-#include "ProofExport2CoqPlain.h"
+#include "ProofExport2RocqPlain.h"
 #include "CLProof/CLProof.h"
 #include "CLTheory/Formula.h"
 
@@ -18,13 +18,13 @@ static const string FALLBACK = "by_search";
 static const string PREMISE_TAC = "premise";
 
 // a step must be a proof term (no tactic fallback); for checking the export only
-static bool Strict() { return getenv("LARUS_COQPLAIN_STRICT") != nullptr; }
+static bool Strict() { return getenv("LARUS_ROCQPLAIN_STRICT") != nullptr; }
 
 static string Ind(unsigned level) { return string(3 * level, ' '); }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::ModifyWitnessName(const string &w) {
+void ProofExport2RocqPlain::ModifyWitnessName(const string &w) {
   string s = "w";
   unsigned counter = mWitnesses.size();
   while (mSymbolsTaken.find(s) != mSymbolsTaken.end())
@@ -37,7 +37,7 @@ void ProofExport2CoqPlain::ModifyWitnessName(const string &w) {
 
 // a term in SMT-lib form, written in Rocq ("(f a b)" is the same in both); each symbol is replaced by its value in
 // sub, and a witness by its name in the proof
-string ProofExport2CoqPlain::TermStr(const string &smt, const map<string, string> *sub) const {
+string ProofExport2RocqPlain::TermStr(const string &smt, const map<string, string> *sub) const {
   string out, tok;
   auto flush = [&]() {
     if (tok.empty()) return;
@@ -64,7 +64,7 @@ string ProofExport2CoqPlain::TermStr(const string &smt, const map<string, string
 
 // ---------------------------------------------------------------------------------------
 
-string ProofExport2CoqPlain::FactStr(const Fact &f, const map<string, string> *sub) const {
+string ProofExport2RocqPlain::FactStr(const Fact &f, const map<string, string> *sub) const {
   if (f.GetName() == sBOT) return "False";
   if (f.GetName() == sTOP) return "True";
   if (f.GetName() == EQ_NATIVE_NAME)
@@ -83,7 +83,7 @@ string ProofExport2CoqPlain::FactStr(const Fact &f, const map<string, string> *s
 
 // ---------------------------------------------------------------------------------------
 
-string ProofExport2CoqPlain::ConjStr(const ConjunctionFormula &c, const map<string, string> *sub) const {
+string ProofExport2RocqPlain::ConjStr(const ConjunctionFormula &c, const map<string, string> *sub) const {
   string s;
   for (size_t i = 0; i < c.GetSize(); i++)
     s += (i ? " /\\ " : "") + FactStr(c.GetElement(i), sub);
@@ -92,7 +92,7 @@ string ProofExport2CoqPlain::ConjStr(const ConjunctionFormula &c, const map<stri
 
 // ---------------------------------------------------------------------------------------
 
-string ProofExport2CoqPlain::DNFStr(const DNFFormula &d, const map<string, string> *sub) const {
+string ProofExport2RocqPlain::DNFStr(const DNFFormula &d, const map<string, string> *sub) const {
   string s;
   for (size_t i = 0; i < d.GetSize(); i++)
     s += (i ? " \\/ " : "") + ConjStr(d.GetElement(i), sub);
@@ -101,23 +101,23 @@ string ProofExport2CoqPlain::DNFStr(const DNFFormula &d, const map<string, strin
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputFact(ofstream &outfile, const Fact &f) { outfile << FactStr(f); }
+void ProofExport2RocqPlain::OutputFact(ofstream &outfile, const Fact &f) { outfile << FactStr(f); }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputImplication(ofstream &outfile) { outfile << " -> "; }
+void ProofExport2RocqPlain::OutputImplication(ofstream &outfile) { outfile << " -> "; }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputAnd(ofstream &outfile) { outfile << " /\\ "; }
+void ProofExport2RocqPlain::OutputAnd(ofstream &outfile) { outfile << " /\\ "; }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputOr(ofstream &outfile) { outfile << " \\/ "; }
+void ProofExport2RocqPlain::OutputOr(ofstream &outfile) { outfile << " \\/ "; }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputCLFormula(ofstream &outfile, const CLFormula &cl, const string &) {
+void ProofExport2RocqPlain::OutputCLFormula(ofstream &outfile, const CLFormula &cl, const string &) {
   if (cl.GetNumOfUnivVars() > 0) {
     outfile << "forall";
     for (size_t i = 0; i < cl.GetNumOfUnivVars(); i++)
@@ -138,7 +138,7 @@ void ProofExport2CoqPlain::OutputCLFormula(ofstream &outfile, const CLFormula &c
 // ---------------------------------------------------------------------------------------
 
 // the name of a proof of the fact, or ""
-string ProofExport2CoqPlain::Known(const string &fact) const {
+string ProofExport2RocqPlain::Known(const string &fact) const {
   auto it = mKnown.find(fact);
   return it == mKnown.end() ? "" : it->second;
 }
@@ -146,7 +146,7 @@ string ProofExport2CoqPlain::Known(const string &fact) const {
 // ---------------------------------------------------------------------------------------
 
 // the proof term of a conjunction from the proofs of its conjuncts
-string ProofExport2CoqPlain::ConjTerm(const vector<string> &hyps) const {
+string ProofExport2RocqPlain::ConjTerm(const vector<string> &hyps) const {
   if (hyps.size() == 1) return hyps[0];
   string s = hyps.back();
   for (size_t i = hyps.size() - 1; i-- > 0;)
@@ -157,7 +157,7 @@ string ProofExport2CoqPlain::ConjTerm(const vector<string> &hyps) const {
 // ---------------------------------------------------------------------------------------
 
 // an intro pattern for a right-nested conjunction (or a chain of existentials) of the given names
-string ProofExport2CoqPlain::Pattern(const vector<string> &names) const {
+string ProofExport2RocqPlain::Pattern(const vector<string> &names) const {
   if (names.size() == 1) return names[0];
   string s = names.back();
   for (size_t i = names.size() - 1; i-- > 0;)
@@ -168,7 +168,7 @@ string ProofExport2CoqPlain::Pattern(const vector<string> &names) const {
 // ---------------------------------------------------------------------------------------
 
 // a formula is proved by name: a conjunction is split into its facts (their names are returned in conjNames)
-void ProofExport2CoqPlain::Register(const DNFFormula &d, const string &name, vector<string> &conjNames,
+void ProofExport2RocqPlain::Register(const DNFFormula &d, const string &name, vector<string> &conjNames,
                                     unsigned &counter) {
   conjNames.clear();
   if (d.GetSize() == 1 && d.GetElement(0).GetSize() > 1) {
@@ -185,7 +185,7 @@ void ProofExport2CoqPlain::Register(const DNFFormula &d, const string &name, vec
 
 // ---------------------------------------------------------------------------------------
 
-const CLFormula *ProofExport2CoqPlain::FindAxiom(const string &name) const {
+const CLFormula *ProofExport2RocqPlain::FindAxiom(const string &name) const {
   for (size_t i = 0; i < mpT->NumberOfOriginalAxioms(); i++)
     if (get<1>(mpT->OriginalAxiom(i)) == name && name.find("sat") == string::npos)
       return &get<0>(mpT->OriginalAxiom(i));
@@ -195,7 +195,7 @@ const CLFormula *ProofExport2CoqPlain::FindAxiom(const string &name) const {
 // ---------------------------------------------------------------------------------------
 
 // the proof term "(axiom values premises)" of a step, or "" if a premise is not known
-string ProofExport2CoqPlain::AxiomTerm(const MP_Step &mp, unsigned numUniv) const {
+string ProofExport2RocqPlain::AxiomTerm(const MP_Step &mp, unsigned numUniv) const {
   const CLFormula *ax = FindAxiom(mp.axiomName);
   if (!ax || ax->GetNumOfUnivVars() != numUniv) return "";
   map<string, string> sub;
@@ -216,14 +216,14 @@ string ProofExport2CoqPlain::AxiomTerm(const MP_Step &mp, unsigned numUniv) cons
 
 // ---------------------------------------------------------------------------------------
 
-string ProofExport2CoqPlain::NegElimTerm(const string &pos, const string &neg) const {
+string ProofExport2RocqPlain::NegElimTerm(const string &pos, const string &neg) const {
   string hp = Known(pos), hn = Known(neg);
   return hp.empty() || hn.empty() ? "" : "(" + hn + " " + hp + ")";
 }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::CollectExcludedMiddle(const CLProof &p) {
+void ProofExport2RocqPlain::CollectExcludedMiddle(const CLProof &p) {
   for (int i = 0; i < p.NumOfMPs(); i++) {
     const string &a = p.GetMP(i).axiomName;
     if (a.find("eq_excluded_middle") != string::npos)
@@ -250,7 +250,7 @@ static bool IsFunction(const Theory *T, const string &f) {
 // an equality step of the geo engine (ADGlibGeoLarusProofConversion): eq_refl (A), eq_sym (A, B), eq_trans (A, B,
 // X) or <symbol>EqSub<i> (A, B, .., X: the i-th argument A_i replaced by X); the lemma proving it in the file (the
 // names eq_refl, eq_sym, eq_trans are Rocq's) and its statement with its proof
-bool ProofExport2CoqPlain::EqLemma(const MP_Step &mp, string &lemma, string &statement) const {
+bool ProofExport2RocqPlain::EqLemma(const MP_Step &mp, string &lemma, string &statement) const {
   const string &a = mp.axiomName;
   const auto &in = mp.instantiation;
   auto vars = [&](size_t n) {
@@ -297,7 +297,7 @@ bool ProofExport2CoqPlain::EqLemma(const MP_Step &mp, string &lemma, string &sta
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::CollectEqLemmas(const CLProof &p) {
+void ProofExport2RocqPlain::CollectEqLemmas(const CLProof &p) {
   for (int i = 0; i < p.NumOfMPs(); i++) {
     string lemma, statement;
     if (EqLemma(p.GetMP(i), lemma, statement)) mEqLemmas[lemma] = statement;
@@ -311,7 +311,7 @@ void ProofExport2CoqPlain::CollectEqLemmas(const CLProof &p) {
 // ---------------------------------------------------------------------------------------
 
 // the proof term of an equality step: (lemma values premises), or "" (a premise is not known)
-string ProofExport2CoqPlain::EqTerm(const MP_Step &mp) const {
+string ProofExport2RocqPlain::EqTerm(const MP_Step &mp) const {
   string lemma, statement;
   if (!EqLemma(mp, lemma, statement)) return "";
   vector<string> v;
@@ -341,7 +341,7 @@ string ProofExport2CoqPlain::EqTerm(const MP_Step &mp) const {
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CLProof &p, proverParams &) {
+void ProofExport2RocqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CLProof &p, proverParams &) {
   mpT = &T;
   mSymbolsTaken = T.mOccuringPredicateSymbols;
   for (auto &c : T.mConstants) mSymbolsTaken.insert(c);
@@ -349,7 +349,7 @@ void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CL
   CollectExcludedMiddle(p);
   CollectEqLemmas(p);
 
-  outfile << "(* " << p.GetTheoremName() << ": proof found by Larus, exported without libraries. Check: coqc <file>.v *)"
+  outfile << "(* " << p.GetTheoremName() << ": proof found by Larus, exported without libraries. Check: rocq compile <file>.v *)"
           << endl << endl;
   outfile << "Section Sec." << endl << endl;
   outfile << "Parameter MyT : Type." << endl;
@@ -489,14 +489,14 @@ void ProofExport2CoqPlain::OutputPrologue(ofstream &outfile, Theory &T, const CL
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputEpilogue(ofstream &outfile) {
+void ProofExport2RocqPlain::OutputEpilogue(ofstream &outfile) {
   outfile << "Qed." << endl << endl << "End Sec." << endl;
   outfile << endl << "(* " << mNumTerms << " of " << mNumSteps << " steps written as proof terms *)" << endl;
 }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputProof(ofstream &outfile, const CLProof &p, unsigned level) {
+void ProofExport2RocqPlain::OutputProof(ofstream &outfile, const CLProof &p, unsigned level) {
   for (int i = 0; i < p.NumOfMPs(); i++) {
     const MP_Step mp = p.GetMP(i);
     const vector<pair<string, string>> &W = mp.new_witnesses;
@@ -592,7 +592,7 @@ void ProofExport2CoqPlain::OutputProof(ofstream &outfile, const CLProof &p, unsi
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level) {
+void ProofExport2RocqPlain::OutputProofEnd(ofstream &outfile, const CaseSplit *cs, unsigned level) {
   string disj;
   for (size_t i = 0; i < cs->GetNumOfCases(); i++) disj += (i ? " \\/ " : "") + DNFStr(cs->GetCases()[i]);
   string h = Known(disj);
@@ -687,7 +687,7 @@ static bool MatchTokens(const vector<string> &p, size_t i, const vector<string> 
 // ---------------------------------------------------------------------------------------
 
 // the facts of a disjunct of the goal are found among the known facts (backtracking over the choices)
-bool ProofExport2CoqPlain::FindFacts(const vector<vector<string>> &pats, size_t k, map<string, vector<string>> &b,
+bool ProofExport2RocqPlain::FindFacts(const vector<vector<string>> &pats, size_t k, map<string, vector<string>> &b,
                                      vector<string> &hyps, unsigned &budget) const {
   if (k == pats.size()) return true;
   for (auto &[fact, name] : mKnown) {
@@ -709,7 +709,7 @@ bool ProofExport2CoqPlain::FindFacts(const vector<vector<string>> &pats, size_t 
 // ---------------------------------------------------------------------------------------
 
 // closes the current goal from known facts: a proof term if its facts are found, otherwise Rocq searches
-void ProofExport2CoqPlain::CloseGoal(ofstream &outfile, unsigned level) {
+void ProofExport2RocqPlain::CloseGoal(ofstream &outfile, unsigned level) {
   const Goal &g = mGoals.back();
   size_t n = g.dnf.GetSize();
   mNumSteps++;
@@ -755,13 +755,13 @@ void ProofExport2CoqPlain::CloseGoal(ofstream &outfile, unsigned level) {
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const ByAssumption *, unsigned level) {
+void ProofExport2RocqPlain::OutputProofEnd(ofstream &outfile, const ByAssumption *, unsigned level) {
   CloseGoal(outfile, level);
 }
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const EFQ *, unsigned level) {
+void ProofExport2RocqPlain::OutputProofEnd(ofstream &outfile, const EFQ *, unsigned level) {
   string h = Known("False");
   mNumSteps++;
   if (!h.empty()) {
@@ -773,7 +773,7 @@ void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const EFQ *, unsign
 
 // ---------------------------------------------------------------------------------------
 
-void ProofExport2CoqPlain::OutputProofEnd(ofstream &outfile, const ByNegIntro *bni, unsigned level) {
+void ProofExport2RocqPlain::OutputProofEnd(ofstream &outfile, const ByNegIntro *bni, unsigned level) {
   string a = FactStr(bni->GetAssumption());
   string n = "n" + to_string(++mCounter), h = n + "_a";
   outfile << Ind(level) << "assert (" << n << " : ~ " << a << ")." << endl;

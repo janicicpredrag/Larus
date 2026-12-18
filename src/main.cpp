@@ -63,10 +63,10 @@ int main(int argc, char **argv) {
 
     // choosing exporting to proof assistants
     else if (argv[i][0] == '-' && argv[i][1] == 'v') {
-      if (!strcmp(argv[i] + 2, "coq"))
-        params.mbCoq = true;
-      else if (!strcmp(argv[i] + 2, "coqplain"))
-        params.mbCoqPlain = true;
+      if (!strcmp(argv[i] + 2, "rocq") || !strcmp(argv[i] + 2, "coq"))
+        params.mbRocq = true;
+      else if (!strcmp(argv[i] + 2, "rocqplain") || !strcmp(argv[i] + 2, "coqplain"))
+        params.mbRocqPlain = true;
       else if (!strcmp(argv[i] + 2, "mizar"))
         params.mbMizar = true;
       else if (!strcmp(argv[i] + 2, "isa")) {
@@ -396,7 +396,7 @@ int main(int argc, char **argv) {
 void printHelp() {
   cout << "Usage: larus -l<time limit> -f<format> -s ";
   cout << "-e<stl|ursa|smtlia|smtbv|geo|...> -n<max nesting> -p<max proof ";
-  cout << "length> -vcoq filename \n";
+  cout << "length> -vrocq filename \n";
   cout << endl;
 
   cout << "   -l<time limit>       for time limit; example: -l10; "             << endl;
@@ -449,9 +449,11 @@ void printHelp() {
 
   cout << "   -v<prover>           for generating and verifying the proof by "  << endl;
   cout << "                        an interactive theorem prover "              << endl
-       << "                        (coq, mizar, isabelle); "                    << endl
-       << "                        coqplain: Rocq without libraries (coqc file.v)" << endl;
-  cout << "                        examples: -vcoq; default: none"              << endl << endl;
+       << "                        (rocq, mizar, isabelle); "                   << endl
+       << "                        rocqplain: Rocq without libraries "          << endl
+       << "                        (rocq compile file.v); -vcoq and -vcoqplain" << endl
+       << "                        are still accepted"                          << endl;
+  cout << "                        examples: -vrocq; default: none"             << endl << endl;
   cout << "   -t                   for showing the proof on the terminal     "  << endl << endl;
   cout << "   -html                for writing the proof as an HTML page "      << endl;
   cout << "                        (proofs/PROOF<name>.html)"                   << endl << endl;

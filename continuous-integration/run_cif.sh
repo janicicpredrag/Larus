@@ -32,10 +32,10 @@ tm() {
 }
 test_success () {
     if grep "status Theorem" $1 > /dev/null; then
-        if grep CoqCorrect $1 > /dev/null; then
-         echo -e "${GREEN} Coq Ok ${NC}"
+        if grep RocqCorrect $1 > /dev/null; then
+         echo -e "${GREEN} Rocq Ok ${NC}"
         else 
-         echo -e "${ORANGE} Coq Fails ${NC}"
+         echo -e "${ORANGE} Rocq Fails ${NC}"
         fi
         if grep MizarCorrect $1 > /dev/null; then
          echo -e "${GREEN} Mizar Ok ${NC}"
@@ -81,11 +81,11 @@ do
     if [ $clprov = "1" ]; then
 
     printf "SMTBV: "
-	tm ./larus -l$time -m8 $maxlength $axioms1 $axioms2 $nesting -esmtufbv -ftptp -vcoq  -visa "/home/predrag/Desktop/MyStuff/Tools/Isabelle2024/bin/"  -h "$file" > ressmtbv.txt
+	tm ./larus -l$time -m8 $maxlength $axioms1 $axioms2 $nesting -esmtufbv -ftptp -vrocq  -visa "/home/predrag/Desktop/MyStuff/Tools/Isabelle2024/bin/"  -h "$file" > ressmtbv.txt
 	test_success ressmtbv.txt
 # 
 #    printf "SMTUFBV -i: "
-#    tm ./larus -l$time $maxlength $axioms1 $axioms2 $nesting  -esmtufbv -i -ftptp -vcoq  "$file" > ressmtbvi.txt
+#    tm ./larus -l$time $maxlength $axioms1 $axioms2 $nesting  -esmtufbv -i -ftptp -vrocq  "$file" > ressmtbvi.txt
 #    test_success ressmtbvi.txt
 
     fi
@@ -105,8 +105,8 @@ do
 done
 echo ""
 echo "Summary:"
-echo "Coq correct:" $green
-echo "Coq fails:" $orange
+echo "Rocq correct:" $green
+echo "Rocq fails:" $orange
 echo "Errors" $red
 echo ""
 echo "Output of errors have been written to $filename"

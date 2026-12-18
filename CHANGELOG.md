@@ -28,6 +28,8 @@ the later sections group the changes by period.
 - A failed verification by a proof assistant is reported, with a non-zero exit status.
 
 ### Proof export
+- Coq is now called Rocq: options `-vrocq` and `-vrocqplain` (`-vcoq` and `-vcoqplain` still
+  accepted), proofs checked with `rocq compile`, `make rocq` for the tactics.
 - HTML export (`-html`): one self-contained page per proof, with collapsible cases and, for
   ADGlib conjectures, the condensed proof, the statement in words and the figures (SVG).
 - ADGlib proofs: a condensed proof before the complete one, the statement in natural language,

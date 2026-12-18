@@ -58,8 +58,8 @@ SOURCES := main.cpp \
            ProvingEngine/GEO_Engine/ADGlibProofCondensed.cpp \
            ProvingEngine/GEO_Engine/ADGlibSpecification2Diagram.cpp \
            ProvingEngine/GEO_Engine/ADGlibCartesianCalculations.cpp \
-           ProofExport/ProofExport2Coq.cpp \
-           ProofExport/ProofExport2CoqPlain.cpp \
+           ProofExport/ProofExport2Rocq.cpp \
+           ProofExport/ProofExport2RocqPlain.cpp \
            ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.cpp \
            ProofExport/ProofExport2Isabelle.cpp \
            ProofExport/ProofExport2LaTeX.cpp \
@@ -80,7 +80,7 @@ DEPS    := $(OBJECTS:%.o=%.d)
 ENGINES ?= stl
 
 # --- Targets ---
-.PHONY: all debug asan toolkit coq check clean help geo-data
+.PHONY: all debug asan toolkit rocq coq check clean help geo-data
 
 all: $(TARGET)
 
@@ -108,8 +108,11 @@ geo-data:
 	python3 $(SRCDIR)/ProvingEngine/GEO_Engine/data/embed.py
 
 # Compiles only the tactics; generated proofs in proofs/ are left alone.
-coq:
-	coqc -R proofs src -q proofs/general_tactics.v
+rocq:
+	rocq compile -R proofs src -q proofs/general_tactics.v
+
+# the former name of the target
+coq: rocq
 
 check: all
 	sh continuous-integration/check.sh ./$(TARGET) $(ENGINES)
@@ -122,7 +125,7 @@ help:
 	@echo "make debug      build ./larus-debug"
 	@echo "make asan       build ./larus-asan (address + UB sanitizers)"
 	@echo "make toolkit    build the geometric reasoning toolkit"
-	@echo "make coq        compile the Coq tactics needed by -vcoq"
+	@echo "make rocq       compile the Rocq tactics needed by -vrocq"
 	@echo "make geo-data   compile the changed rule files of the geo figures (GEO_Engine/data) into Larus"
 	@echo "make check      run the smoke tests (ENGINES=\"stl smtbv\" to choose)"
 	@echo "make clean      remove objects and binaries"

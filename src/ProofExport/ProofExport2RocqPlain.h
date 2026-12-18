@@ -1,19 +1,19 @@
-#ifndef PROOFEXPORT2COQPLAIN_H
-#define PROOFEXPORT2COQPLAIN_H
+#ifndef PROOFEXPORT2ROCQPLAIN_H
+#define PROOFEXPORT2ROCQPLAIN_H
 
 #include <map>
 #include <set>
 #include "ProofExport.h"
 
-// Export to Rocq (Coq) without libraries: no src.general_tactics, no Classical. The file is checked by "coqc file.v".
+// Export to Rocq without libraries: no src.general_tactics, no Classical. The file is checked by "rocq compile file.v".
 // Steps are proof terms (exact (axiom args premises)) where the cited facts are found, otherwise Rocq's built-in
 // tactics (congruence, eauto with a hint database declared in the file). The equality steps of the engine geo
 // (eq_refl, eq_sym, eq_trans, <symbol>EqSub<i>) are proof terms too, by lemmas proved in the file (EqRefl, EqSym,
 // EqTrans, <symbol>EqSub<i>), so that a proof of geo is a proof term at every step. Excluded middle is not imported: an
 // explicit hypothesis EM_p : forall X.., p X.. \/ ~ p X.. is declared for each predicate the proof splits on.
-class ProofExport2CoqPlain : public ProofExport {
+class ProofExport2RocqPlain : public ProofExport {
 public:
-  ProofExport2CoqPlain() {}
+  ProofExport2RocqPlain() {}
   unsigned mNumSteps = 0, mNumTerms = 0;   // the steps, and the steps written as proof terms
 
 private:
@@ -68,4 +68,4 @@ private:
   unsigned mCounter = 0;             // for fresh names of steps
 };
 
-#endif // PROOFEXPORT2COQPLAIN_H
+#endif // PROOFEXPORT2ROCQPLAIN_H

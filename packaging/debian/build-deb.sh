@@ -53,7 +53,7 @@ Architecture: $arch
 Maintainer: Julien Narboux <narboux@irif.fr>
 Installed-Size: $size
 Depends: ${shlibs:+$shlibs, }z3
-Suggests: coq
+Suggests: rocq-prover | coq
 Section: math
 Priority: optional
 Homepage: https://github.com/janicicpredrag/Larus
@@ -61,7 +61,7 @@ Description: prover for coherent logic
  Larus is an automated theorem prover for coherent logic, a fragment of
  first-order logic. Its engines are based on forward chaining or on
  encoding the search for a proof as a SAT or SMT problem (solved by z3).
- Proofs can be exported to Rocq (Coq), Isabelle, Mizar, LaTeX and HTML.
+ Proofs can be exported to Rocq, Isabelle, Mizar, LaTeX and HTML.
 CONTROL
 
 mkdir -p "$out"
