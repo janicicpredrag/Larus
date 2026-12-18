@@ -1,7 +1,8 @@
 name: Build
 
 # Compile Larus on every push and pull request, for Linux and macOS.
-# Each run uploads the binaries as workflow artifacts; a pushed tag v*
+# Each run uploads the binaries (and on Linux a Debian package) as workflow
+# artifacts; a pushed tag v*
 # also attaches them to a GitHub release.
 on:
   push:
@@ -29,6 +30,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the tags, for the version of the Debian package
 
       - name: Compile
         run: make -j4 LDFLAGS="${{ matrix.ldflags }}"
@@ -42,10 +45,24 @@ jobs:
           cp larus LICENSE README.md dist/
           tar -czf larus-${{ matrix.name }}.tar.gz -C dist .
 
+      - name: Debian package
+        if: runner.os == 'Linux'
+        run: packaging/debian/build-deb.sh larus .
+
+      - name: Install the Debian package and prove an example
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./larus_*.deb
+          mkdir -p /tmp/deb-check/proofs && cd /tmp/deb-check
+          larus -l10 -estl /usr/share/larus/examples/and-comm.p | grep 'SZS status Theorem'
+
       - uses: actions/upload-artifact@v4
         with:
           name: larus-${{ matrix.name }}
-          path: larus-${{ matrix.name }}.tar.gz
+          path: |
+            larus-${{ matrix.name }}.tar.gz
+            larus_*.deb
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -58,4 +75,6 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.tar.gz
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.deb
