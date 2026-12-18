@@ -1,0 +1,8 @@
+# Runs of run_tests.sh that are expected to fail for now: <engine options>|<problem>|<reason>
+# (the engine options as in SUITES of run_tests.sh, or * for all). Remove a line once fixed.
+-estl|tests/several_exists.p|stl does not prove it, even in 120 s
+-estl|tests/rich-grand-father-cl.p|stl does not prove it, even in 120 s (smtbv does, in 14 s)
+-esmtufbv -m8 -p40 -n3|tests_function_symbols/varignon.p|Rocq rejects the proof (congruence fails)
+-esmtufbv -m8 -p40 -n3|tests_function_symbols/groups_inverse_unique.p|depending on the proof found, the check by Rocq may not terminate
+-egeo|tests_function_symbols/f2_hint.p|geo: error reading the input (hints)
+-egeo|tests_function_symbols/rich-grandfather-clf.p|geo: error reading the input

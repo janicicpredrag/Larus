@@ -80,7 +80,7 @@ DEPS    := $(OBJECTS:%.o=%.d)
 ENGINES ?= stl
 
 # --- Targets ---
-.PHONY: all debug asan toolkit rocq coq check clean help geo-data
+.PHONY: all debug asan toolkit rocq coq check test clean help geo-data
 
 all: $(TARGET)
 
@@ -117,6 +117,11 @@ coq: rocq
 check: all
 	sh continuous-integration/check.sh ./$(TARGET) $(ENGINES)
 
+# The regression tests (continuous-integration/run_tests.sh); JOBS runs at a time.
+JOBS ?= 4
+test: all
+	sh continuous-integration/run_tests.sh -j $(JOBS) -l ./$(TARGET)
+
 clean:
 	rm -rf $(BUILD_ROOT) larus larus-debug larus-asan $(SRCDIR)/$(TOOLKIT)/geometricReasoningToolkit
 
@@ -128,4 +133,5 @@ help:
 	@echo "make rocq       compile the Rocq tactics needed by -vrocq"
 	@echo "make geo-data   compile the changed rule files of the geo figures (GEO_Engine/data) into Larus"
 	@echo "make check      run the smoke tests (ENGINES=\"stl smtbv\" to choose)"
+	@echo "make test       run the regression tests of continuous-integration/ (JOBS=4)"
 	@echo "make clean      remove objects and binaries"

@@ -88,6 +88,9 @@ make
 This builds `./larus`. Other targets:
    - `make debug`: `./larus-debug`, without optimizations;
    - `make check`: quick tests with the `stl` engine, which needs no external tool;
+   - `make test`: the regression tests of `continuous-integration/` with the engines stl, smtbv,
+     smtufbv and geo, the proofs checked by Rocq if it is installed (a few minutes; `JOBS=8` to run
+     more at a time); the known failures are listed in `continuous-integration/known_failures.txt`;
    - `make rocq`: compiles the Rocq tactics used by `-vrocq`;
    - `make help`: the list of targets.
 
