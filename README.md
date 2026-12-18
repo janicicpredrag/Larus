@@ -6,6 +6,10 @@ a paradigm "theorem proving as constraint solving", i.e. on
 encoding a proof of the theorem being proved to SAT or SMT. Encoding to SAT is performed via
 the tool URSA. SAT solving is done using the embedded solver clasp (https://potassco.org/clasp/). 
 Encoding to SMT use one of four SMT theories: QF_BV, QF_LIA, QF_UFBV, QF_UFLIA.
+The `geo` engine is a forward-chaining prover for plane geometry, for conjectures stated with
+the ADGlib library of geometric predicates.
+
+Proofs can be exported to Rocq (formerly Coq), Isabelle, Mizar, LaTeX and HTML.
 
 ## Related publications
 
@@ -39,6 +43,8 @@ Binaries for Linux and macOS are built by the continuous integration at each com
 
 Larus can use the following external tools : 
 
+All of them are optional: the `stl` and `geo` engines need none.
+
 Underlying constraint solvers:
    - URSA (http://www.matf.bg.ac.rs/~janicic/software/ursa.zip) 
    - Z3 (https://github.com/Z3Prover/z3)
@@ -50,9 +56,13 @@ FOL provers for hammering:
    - Prover9 (https://github.com/ai4reason/Prover9)
    
 Proof assistants for verification of generated proofs:
-   - Rocq, formerly Coq (https://rocq-prover.org/)
+   - Rocq, formerly Coq (https://rocq-prover.org/): tested with Rocq 9.1.1 and its standard
+     library rocq-stdlib 9.1.0; `-vrocqplain` needs only `rocq-core`
    - Mizar (http://mizar.org/)
    - Isabelle (https://isabelle.in.tum.de/)
+
+Illustrations and figures:
+   - GCLC (https://github.com/janicicpredrag/gclc)
 
 Larus assumes these tools are in the PATH.
 URSA is invoked when the option `-eursa` is used.
@@ -62,9 +72,13 @@ MiniZinc with or-tools is invoked when the option `-eminizinc` is used.
 Vampire is invoked when the option `-h` is used.
 Prover9 is invoked when the option `-r` is used with appropriate prover invokation string.
 
-Rocq is invoked when the option `-vrocq` is used (`-vcoq` is still accepted).
-Mizar is invoked when the option `-vmizar`is used.
-Isabelle is invoked when the option `-visa`is used.
+Rocq (`rocq compile`) is invoked when the option `-vrocq` or `-vrocqplain` is used
+(`-vcoq` and `-vcoqplain` are still accepted).
+Mizar is invoked when the option `-vmizar` is used.
+Isabelle is invoked when the option `-visa` is used.
+
+GCLC is invoked for the figures of ADGlib conjectures (LaTeX and HTML exports) and when
+the options `-gclca` or `-gclcp` are used.
  
 
 ## Input
@@ -73,14 +87,21 @@ Accepted input format is the standard TPTP FOF format, **restricted to formulas 
 
 ## Output
 
-If a proof is found Larus will output:
-`% SZS status Theorem`
-otherwise:
-`% SZS status Unknown`
+Larus reports its result as a status of the SZS ontology of TPTP:
+   - `% SZS status Theorem`: a proof was found;
+   - `% SZS status Unknown`: no proof was found;
+   - `% SZS status TimeOut`: the time limit was reached;
+   - `% SZS status Inappropriate`: wrong parameters or input (an error message says why);
+   - `% SZS status Error`: the input file cannot be read.
+
+The proofs are written to the folder `proofs/` of the current directory, which must exist:
+without it Larus still proves but writes no proof file.
 
 ## Usage 
 
-`larus -l<time limit> -f<format> -s -e<stl|ursa|smtlia|smtbv> -n<max nesting> -p<max proof length> -vrocq filename `
+`larus -l<time limit> -f<format> -s -e<stl|ursa|smtlia|smtbv|geo|...> -n<max nesting> -p<max proof length> -vrocq filename `
+
+`larus` without arguments prints the list of options.
 
    `-l<time limit>`       for time limit; example: -l10; default: 10s
 
@@ -94,8 +115,9 @@ otherwise:
 
    `-x`                   find a proof of length equal to the given length; default is false = length <= n
 
-   `-e<engine>`           for proving engine (stl, ursa, smtlia, smtbv, smtuflia, smtufbv, minizinc); 
+   `-e<engine>`           for proving engine (stl, ursa, smtlia, smtbv, smtuflia, smtufbv, minizinc, geo); 
                           when using minizinc, the solver or-tools is used;
+                          geo: a forward-chaining prover for ADGlib geometry; -n, -m, -k, -p do not apply;
                           function symbols within formula can be used only with smtufbv;
                           examples: `-eursa`; default: `smtbv`
 
@@ -116,9 +138,9 @@ otherwise:
    
    `-r<invoke>`           the way the external FOL prover is invoked as a hammer to filter out the needed 
                           axioms; '#' is to be used in place of an input file name
-                          examples: -r'vampire --mode casc --cores 0 --proof tptp --output_axiom_names on # ';
-                          -r'tptp_to_ladr < # | prover9 2> /dev/null ";
-                          default:   'vampire --mode casc --cores 0 --proof tptp --output_axiom_names on # '
+                          examples: -r'vampire --mode casc --cores 0 --proof tptp --output_mode ucore # ';
+                          -r'tptp_to_ladr < # | prover9 2> /dev/null';
+                          default:   'vampire --mode casc --cores 0 --proof tptp --output_mode ucore # '
 
    `-a<invoke>`           the way the external prover is invoked as a hammer for abduction 
    
@@ -127,7 +149,14 @@ otherwise:
                           default: false
 
    `-v<prover>`           for generating and verifying the proof by an interactive theorem prover (rocq, rocqplain, mizar, isa);
+                          rocqplain: a Rocq proof that needs no library; -vcoq and -vcoqplain are still accepted;
                           example: `-vrocq`; default: none
+
+   `-t`                   for showing the proof on the terminal
+
+   `-html`                for writing the proof as an HTML page (`proofs/PROOF<name>.html`)
+
+   `-noproof`             only proving: no proof files, condensed proof or illustrations; default: false
  
    `-b<number of abducts>` number of abducts; default: 0
                           (support for abducts is not implemented for stl/ursa proving engines)
@@ -138,7 +167,10 @@ otherwise:
    `-gclcp`               for generating a GCLC illustration of the proof based on illustrations of predicates.
                           default is false
 
- 
+For an ADGlib conjecture (one that includes the ADGlib axioms and uses only their symbols), with
+any engine, the LaTeX and HTML proofs also have the statement in words, the figure of the premises,
+a condensed proof and an illustration of the proof (made with GCLC, if it is in the PATH).
+
 ## Example
  
  Running the following command in the Larus directory:
@@ -146,83 +178,100 @@ otherwise:
  uses Z3 smt solver to find a proof starting by looking for a proof of length 18, then the proof is checked by Rocq.
  The proofs are written in the `proofs` subdirectory (that is supposed to exist prior to invoking the prover).
  
- ``` 
- --------------------------------------------------------------------
+```
+
+--------------------------------------------------------------------
 --- Reading axioms and conjecture : 
 --- Theorem to be proved: 
        File name:    benchmarks/tptp-problems/euclid-native-eq/008_proposition_03.p
-       Theorem name: proposition_03
-       Conjecture:   (! [A,B,C,D,E,F] : (? [X] : ((lt(C,D,A,B) & cong(E,F,A,B)) => ((betS(E,X,F) & cong(E,X,C,D))))))
+       Theorem name: propsame_sideition_03
+       Conjecture:   (! [A,B,C,D,E,F] : (? [X] : ((lt(C,D,A,B) & cong(E,F,A,B)) => ((between(E,X,F) & cong(E,X,C,D))))))
 --- Input axioms : 
           Axiom 0: lemma_congruencesymmetric: (! [A,B,C,D] : ((cong(B,C,A,D)) => ((cong(A,D,B,C)))))
           Axiom 1: lemma_lessthancongruence: (! [A,B,C,D,E,F] : ((lt(A,B,C,D) & cong(C,D,E,F)) => ((lt(A,B,E,F)))))
-          Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS(C,X,D) & cong(C,X,A,B))))))
-          Axiom 3: deflessthan2: (! [A,B,C,D,X] : ((betS(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
+          Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((between(C,X,D) & cong(C,X,A,B))))))
+          Axiom 3: deflessthan2: (! [A,B,C,D,X] : ((between(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
 --- Normalization to CL2 : input size: 4
           Input Axiom: (! [A,B,C,D] : ((cong(B,C,A,D)) => ((cong(A,D,B,C)))))
           Input Axiom: (! [A,B,C,D,E,F] : ((lt(A,B,C,D) & cong(C,D,E,F)) => ((lt(A,B,E,F)))))
-          Input Axiom: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS(C,X,D) & cong(C,X,A,B))))))
-                    0. (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((betS(C,X,D)))))
-                    1. (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(C,X,A,B)))))
-                    2. (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS_cong_2(C,X,D,A,B))))))
-          Input Axiom: (! [A,B,C,D,X] : ((betS(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
+          Input Axiom: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((between(C,X,D) & cong(C,X,A,B))))))
+                    0. (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((between(C,X,D)))))
+                    1. (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((cong(C,X,A,B)))))
+                    2. (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((between_cong_2(A,B,C,D,X))))))
+          Input Axiom: (! [A,B,C,D,X] : ((between(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
+          New conjecture: (! [A,B,C,D,E,F] : (? [X] : ((lt(C,D,A,B) & cong(E,F,A,B)) => ((between_cong_0(C,D,E,F,X))))))
+          Additional axioms: 
+                    0. (! [C,D,E,F,X] : ((between(E,X,F) & cong(E,X,C,D)) => ((between_cong_0(C,D,E,F,X)))))
           Definitions : 
-          betS_cong_2(C,X,D,A,B) -> ((betS(C,X,D) & cong(C,X,A,B)))
-          betS_cong_0(E,X,F,C,D) -> ((betS(E,X,F) & cong(E,X,C,D)))
---- Adding axioms for excluded middle and negation elimination.
-       Checking validity without excluded middle: size: 7
+          between_cong_2(A,B,C,D,X) -> ((between(C,X,D) & cong(C,X,A,B)))
+          between_cong_0(C,D,E,F,X) -> ((between(E,X,F) & cong(E,X,C,D)))
+--- Adding axioms for negation elimination.
+--- Adding axioms for excluded middle.
+--- Reachability filtering: filtering out input axioms (input: 13)
+       After filtering by reachability: output size: 13
           Axiom 0: lemma_congruencesymmetric: (! [A,B,C,D] : ((cong(B,C,A,D)) => ((cong(A,D,B,C)))))
           Axiom 1: lemma_lessthancongruence: (! [A,B,C,D,E,F] : ((lt(A,B,C,D) & cong(C,D,E,F)) => ((lt(A,B,E,F)))))
-          Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS_cong_2(C,X,D,A,B))))))
-          Axiom 3: deflessthanAuxConjDisj1: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(C,X,A,B)))))
-          Axiom 4: deflessthanAuxConjDisj0: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((betS(C,X,D)))))
-          Axiom 5: deflessthan2: (! [A,B,C,D,X] : ((betS(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
-          Axiom 6: proposition_03AuxGoal0: (! [E,X,F,C,D] : ((betS(E,X,F) & cong(E,X,C,D)) => ((betS_cong_0(E,X,F,C,D)))))
-       After check of excluded middle axioms: output size: 7
-          Axiom 0: lemma_congruencesymmetric: (! [A,B,C,D] : ((cong(B,C,A,D)) => ((cong(A,D,B,C)))))
-          Axiom 1: lemma_lessthancongruence: (! [A,B,C,D,E,F] : ((lt(A,B,C,D) & cong(C,D,E,F)) => ((lt(A,B,E,F)))))
-          Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS_cong_2(C,X,D,A,B))))))
-          Axiom 3: deflessthanAuxConjDisj1: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(C,X,A,B)))))
-          Axiom 4: deflessthanAuxConjDisj0: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((betS(C,X,D)))))
-          Axiom 5: deflessthan2: (! [A,B,C,D,X] : ((betS(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
-          Axiom 6: proposition_03AuxGoal0: (! [E,X,F,C,D] : ((betS(E,X,F) & cong(E,X,C,D)) => ((betS_cong_0(E,X,F,C,D)))))
+          Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((between_cong_2(A,B,C,D,X))))))
+          Axiom 3: deflessthanAuxConjDisj1: (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((cong(C,X,A,B)))))
+          Axiom 4: deflessthanAuxConjDisj0: (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((between(C,X,D)))))
+          Axiom 5: deflessthan2: (! [A,B,C,D,X] : ((between(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
+          Axiom 6: propsame_sideition_03AuxGoal0: (! [C,D,E,F,X] : ((between(E,X,F) & cong(E,X,C,D)) => ((between_cong_0(C,D,E,F,X)))))
+          Axiom 7: nnncongNegElim: (! [A,B,C,D] : ((cong(A,B,C,D) & nnncong(A,B,C,D)) => (($false))))
+          Axiom 8: nnnltNegElim: (! [A,B,C,D] : ((lt(A,B,C,D) & nnnlt(A,B,C,D)) => (($false))))
+          Axiom 9: nnnbetweenNegElim: (! [A,B,C] : ((between(A,B,C) & nnnbetween(A,B,C)) => (($false))))
+          Axiom 10: congExcludedMiddle: (! [A,B,C,D] : ((cong(A,B,C,D)) | (nnncong(A,B,C,D))))
+          Axiom 11: ltExcludedMiddle: (! [A,B,C,D] : ((lt(A,B,C,D)) | (nnnlt(A,B,C,D))))
+          Axiom 12: betweenExcludedMiddle: (! [A,B,C] : ((between(A,B,C)) | (nnnbetween(A,B,C))))
 --- Saturating for inlining. 
-       Derived lemma (0): (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(A,B,C,X)))))
-       After saturation: output size: 8
+       Derived lemma (0): (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((cong(A,B,C,X)))))
+       After saturation: output size: 14
           Univ axioms - to be inlined: 
           Simple implication axioms - to be inlined: 
              Axiom 0: lemma_congruencesymmetric: (! [A,B,C,D] : ((cong(B,C,A,D)) => ((cong(A,D,B,C)))))
-             Axiom 3: deflessthanAuxConjDisj1: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(C,X,A,B)))))
-             Axiom 4: deflessthanAuxConjDisj0: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((betS(C,X,D)))))
-             Axiom 7: deflessthanAuxConjDisj1sat0: (! [C,X,D,A,B] : ((betS_cong_2(C,X,D,A,B)) => ((cong(A,B,C,X)))))
+             Axiom 3: deflessthanAuxConjDisj1: (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((cong(C,X,A,B)))))
+             Axiom 4: deflessthanAuxConjDisj0: (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((between(C,X,D)))))
+             Axiom 13: deflessthanAuxConjDisj1sat0: (! [A,B,C,D,X] : ((between_cong_2(A,B,C,D,X)) => ((cong(A,B,C,X)))))
           To be used explicitly in MP steps: 
              Axiom 1: lemma_lessthancongruence: (! [A,B,C,D,E,F] : ((lt(A,B,C,D) & cong(C,D,E,F)) => ((lt(A,B,E,F)))))
-             Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((betS_cong_2(C,X,D,A,B))))))
-             Axiom 5: deflessthan2: (! [A,B,C,D,X] : ((betS(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
-             Axiom 6: proposition_03AuxGoal0: (! [E,X,F,C,D] : ((betS(E,X,F) & cong(E,X,C,D)) => ((betS_cong_0(E,X,F,C,D)))))
---- Support for case splits turned OFF. 
+             Axiom 2: deflessthan: (! [A,B,C,D] : (? [X] : ((lt(A,B,C,D)) => ((between_cong_2(A,B,C,D,X))))))
+             Axiom 5: deflessthan2: (! [A,B,C,D,X] : ((between(C,X,D) & cong(C,X,A,B)) => ((lt(A,B,C,D)))))
+             Axiom 6: propsame_sideition_03AuxGoal0: (! [C,D,E,F,X] : ((between(E,X,F) & cong(E,X,C,D)) => ((between_cong_0(C,D,E,F,X)))))
+             Axiom 7: nnncongNegElim: (! [A,B,C,D] : ((cong(A,B,C,D) & nnncong(A,B,C,D)) => (($false))))
+             Axiom 8: nnnltNegElim: (! [A,B,C,D] : ((lt(A,B,C,D) & nnnlt(A,B,C,D)) => (($false))))
+             Axiom 9: nnnbetweenNegElim: (! [A,B,C] : ((between(A,B,C) & nnnbetween(A,B,C)) => (($false))))
+             Axiom 10: congExcludedMiddle: (! [A,B,C,D] : ((cong(A,B,C,D)) | (nnncong(A,B,C,D))))
+             Axiom 11: ltExcludedMiddle: (! [A,B,C,D] : ((lt(A,B,C,D)) | (nnnlt(A,B,C,D))))
+             Axiom 12: betweenExcludedMiddle: (! [A,B,C] : ((between(A,B,C)) | (nnnbetween(A,B,C))))
+--- Support for case splits turned ON. 
 --------------------------------------------------------------------
 --- Instantiating the goal.
-Looking for a proof of length: 18 (found), 
-Best found proof: of the length 18
 
-The proof found size (without assumptions): 5
+Looking for a proof of length: 18 (remaining time: 10.00s); 
+  --proof encoding...(remaining time: 9.89s); 
+  --invoking solver... reading model... (remaining time: 8.66s);  proof FOUND! 
+  --proof reconstruction...(remaining time: 8.66s); 
+Length of the shortest proof found: 18
+
+The proof found size (without assumptions): 4
 
 Done! (simplified proof length without assumptions: 4)
 Verifying Rocq proof ... RocqCorrect!
-Elapsed time: 0.188085
-% SZS status Theorem 
- ```
+
+Elapsed time: 1.46s
+% SZS status Theorem
+```
 
 ## Checking proofs using Rocq
 
-In order to check the output using Rocq (formerly Coq) first you need to compile the Rocq tactics necessary for checking the proofs (`make rocq` in the root folder, or):
-`cd proofs`
-`./configure.sh`
-`make`
+The proofs have been tested with Rocq 9.1.1 and rocq-stdlib 9.1.0. Rocq 9.0 or later is needed:
+the proofs import `Classical` from `Stdlib` and are checked with `rocq compile`.
 
-The option `-vrocq` generates a `.v` file in the `proofs` directory and compiles it with `rocq compile` (Rocq 9 or later in the path).
-The option `-vrocqplain` generates a proof that needs no library, not even the tactics above.
+In order to check the output using Rocq (formerly Coq) first you need to compile the Rocq tactics
+necessary for checking the proofs, with `make rocq` in the root folder.
+
+The option `-vrocq` generates a `.v` file in the `proofs` directory and compiles it with `rocq compile`.
+The option `-vrocqplain` generates a proof that needs no library, neither these tactics nor
+`Stdlib`; it is checked with `rocq compile` too.
 
 ## Checking proofs using Isabelle
 
@@ -248,17 +297,16 @@ In each particular invocation of larus, the absolute path to your Isabelle bin f
 `./larus myexample -visa "~/Isabelle2024/bin/"`
 
 If this folder is not given, then larus does not verify the generated proof (nor it generates the file `Larus.thy`). 
-In both cases (whether or not the folder is given), if the option `-visa` is used, larus will generate a file with Isabelle proof of your theorem, in the subfolder `proof` (which is assumed to exist), under the name that contains the name of the input file. 
+In both cases (whether or not the folder is given), if the option `-visa` is used, larus will generate a file with Isabelle proof of your theorem, in the subfolder `proofs` (which is assumed to exist), under the name that contains the name of the input file. 
 
 ## Hints 
 
 The support for hints uses hints given through the input files specifying the conjecture.
-Currently, only the TPTP/fof format is supported. Also, currently, the support for hints
-works only with the URSA-bases proving engine (e.g. only when the parameter -eursa is
-used). 
+Currently, only the TPTP/fof format is supported. Hints are supported by the URSA and
+SMT proving engines (`-eursa`, `-esmtbv`, ...), not by `stl` and `geo`.
 
 The following examples illustrate the usage of hints. Let us consider the following 
-TPTP/for example:
+TPTP/fof example:
 
 ```
 fof(ax1,axiom,(! [A,B] : (p(A,B) => r(B,A)))).
@@ -273,8 +321,8 @@ fof(ch,conjecture,(! [A,B] : (p(A,B) => p(B,A)))).
 The hints can be given within such file (the position is irrelevant).
 
 The hint:
-  `fof(hintname0, hint, r(?,?), _, _).`
-imposes that a fact `r(?,?)` will be present in some step of the proof. Arguments (?,?) 
+  `fof(hintname0, hint, r(_,_), _, _).`
+imposes that a fact `r(_,_)` will be present in some step of the proof. Arguments `_` 
 show that there is no constraint on the arguments in that proof step.
 
 The hint:
@@ -283,12 +331,12 @@ imposes that a fact `q(1,0)` will be present in the step 5 of the proof. The arg
 will be 0th and 1st constants introduced.
 
 The hint:
-  `fof(hintname0, hint, r(?,?), 1, _).`
-imposes that a fact `r(?,?)` will be present in the step 1 of the proof.
+  `fof(hintname0, hint, r(_,_), 1, _).`
+imposes that a fact `r(_,_)` will be present in the step 1 of the proof.
 Here the numbering includes initial assumption steps. 
 
 The hint:
-  `fof(hintname0, hint, _, _, ax2(?,?)).`
+  `fof(hintname0, hint, _, _, ax2(_,_)).`
 imposes that the axiom ax2 must be used in the proof, not specified in which proof step.
 
 The hint:
