@@ -850,6 +850,7 @@ public:
     FigureContext* context = nullptr;
     map<string, Pt> pts;
     vector<Pt> freePts;
+    set<string> freeNames;   // free points: marked in red (2026-12-22)
     Text g;
     // auxiliary points (AUXP<n>) on a perpendicular bisector, perpendicular, parallel or angle bisector: their GCLC
     // text is kept back, and written only if they are used other than for their line; a line through such a point
@@ -937,8 +938,11 @@ public:
         draw = "drawline " + p + " " + q + "\n";
         return "line " + name + " " + p + " " + q + "\n";
     }
+    // the colour of the mark (2026-12-22): free points red (set before), auxiliary points AUXP<n> pale grey, the other
+    // points black; before, a constructed point kept the pale grey in which its locus had just been drawn
     void add(const string& n, const Pt& p) {
         pts[n] = p;
+        if (!freeNames.count(n)) g += n.rfind("AUXP", 0) == 0 ? "color 220 220 220\n" : "color 0 0 0\n";
         g += "cmark_lb " + n + "\ncolor 0 0 0\n% value2: " + d2s(p.x, 2) + "," + d2s(p.y, 2) + "\n\n";
     }
     Pt P(const string& n) {
@@ -949,6 +953,7 @@ public:
     void once(const vector<PlanFact>& plan) {
         pts.clear();
         freePts.clear();
+        freeNames.clear();
         pending.clear();
         auxLine.clear();
         commented.clear();
@@ -992,6 +997,7 @@ public:
                         if (generic) break;
                     }
                     freePts.push_back(A[0]);
+                    freeNames.insert(s[0]);
                     g += "color 200 0 0\npoint " + s[0] + " " + d2s(A[0].x, 2) + " " + d2s(A[0].y, 2) + "\n";
                 } else if (fn == FOURTH_VERTEX_OF_PARALLELOGRAM) {
                     A[0] = {A[3].x + A[1].x - A[2].x, A[3].y + A[1].y - A[2].y};
