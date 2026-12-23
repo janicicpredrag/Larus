@@ -6,6 +6,13 @@
 #include "CLTheory/Formula.h"
 #include "CLTheory/Theory.h"
 #include "hammering.h"
+#include <regex>
+#include <set>
+#include <sstream>
+#include "CLProof/CLProof.h"
+#include "ProvingEngine/GEO_Engine/ADGlibGeoLarusProofConversion.h"
+#include "ProvingEngine/GEO_Engine/ADGlibProver.h"
+#include "ProvingEngine/GEO_Engine/ADGlibProof.h"
 
 extern ReturnValue ReadTPTPConjecture(const string inputFile,
                                       proverParams &params, Theory &T,
@@ -115,6 +122,199 @@ VampireReturnValue FilterOutNeededAxioms(vector<pair<CLFormula, string>> &axioms
 // ---------------------------------------------------------------------------------------------------------------------------
 
 // invoke full hammering (no proving)
+// ---------------------------------------------------------------------------------------------------------------------------
+// -u on ADGlib input: the premise cut by larus/geo (no external prover).
+// The cuttable premises are the non-degeneracy facts (not_*) and the order and orientation facts; the main premises are
+// always kept, and so are the presupposed not_equal(X,Y): X,Y a line of a kept premise or of the goal (both lines of
+// fullAngle, parallel and perpendicular, the line AB of foot(F,P,A,B)). First the cuttable premises that the proof does
+// not use are dropped; then each remaining cuttable premise is dropped in turn if larus/geo still proves the conjecture
+// (each attempt with the time limit max(10 s, 5 x the first proving time), at most -l). The output file
+// (<input>_filtered) has the lemmas the last proof uses and the conjecture with the kept premises.
+
+static const set<string> GEO_ORDER_PREDICATES = {
+    "between", "between_4", "between4", "betweenNonStrict", "between_strict", "between_strict4", "sameOrientation",
+    "sameSide", "oppositeSides", "sameBetweenness", "same_point_side", "obtuse", "sameAngleType", "triangleNdg"};
+
+static string GeoFactText(const Fact &f) {
+  ostringstream o;
+  o << f;
+  return o.str();
+}
+
+static bool GeoCuttable(const Fact &f) {
+  const string n = f.GetName();
+  return n.compare(0, 4, "not_") == 0 || GEO_ORDER_PREDICATES.count(n);
+}
+
+// the lines (pairs of different variables, both orders) that a formula text uses
+static void GeoLines(const string &text, set<pair<string, string>> &lines) {
+  static const regex atom(R"((?:^|[^\w])(fullAngle|parallel|perpendicular|foot)\(\s*([\w\s,]+?)\s*\))");
+  for (sregex_iterator it(text.begin(), text.end(), atom), e; it != e; ++it) {
+    vector<string> a;
+    string args = (*it)[2], x;
+    istringstream in(args);
+    while (getline(in, x, ',')) {
+      x.erase(0, x.find_first_not_of(" \t"));
+      x.erase(x.find_last_not_of(" \t") + 1);
+      a.push_back(x);
+    }
+    vector<pair<int, int>> ls;
+    if ((*it)[1] == "foot") ls = {{2, 3}};
+    else ls = {{0, 1}, {2, 3}};
+    for (auto [i, j] : ls)
+      if (j < (int)a.size() && a[i] != a[j]) lines.insert({a[i], a[j]}), lines.insert({a[j], a[i]});
+  }
+}
+
+struct GeoAttempt {
+  bool proved = false;
+  double seconds = 0;
+  set<string> used;       // the lemmas and premises (h_NN) the proof uses
+  bool premisesByIndex = false;   // h_NN is the NN-th premise (one literal per premise)
+};
+
+static GeoAttempt GeoProveWith(Theory &T, const CLFormula &theorem, const vector<size_t> &kept,
+                               const string &name, double timeLimit) {
+  ConjunctionFormula premises;
+  for (size_t i : kept) premises.Add(theorem.GetPremises().GetElement(i));
+  CLFormula thm = theorem;
+  thm.SetBody(premises, theorem.GetGoal());
+  CLProof proof;
+  proof.SetTheorem(thm, name, map<string, string>());
+  adglib::GeoOptions o;
+  o.timeLimit = timeLimit;
+  o.proof = true;
+  GeoAttempt r;
+  bool eq = USING_ORIGINAL_SIGNATURE_EQ, neg = USING_ORIGINAL_SIGNATURE_NEG;
+  USING_ORIGINAL_SIGNATURE_EQ = USING_ORIGINAL_SIGNATURE_NEG = false;   // as larus/geo is called otherwise
+  try {
+    adglib::GeoResult g = adglib::ADGlibProver(o).prove(GeoInputs(&T, proof), GEO_CONJECTURE);
+    r.proved = g.status == "Theorem";
+    r.seconds = g.seconds;
+    if (r.proved && g.proof) {
+      r.used = g.proof->usedLemmaNames();
+      size_t h = 0;
+      for (auto &it : g.proof->lemmas)
+        if (it.isPremise && adglib::Proof::isPremiseName(it.name)) h++;
+      r.premisesByIndex = h == kept.size();
+    }
+  } catch (const exception &e) {
+    cout << "       larus/geo: " << e.what() << endl;
+  }
+  USING_ORIGINAL_SIGNATURE_EQ = eq;
+  USING_ORIGINAL_SIGNATURE_NEG = neg;
+  return r;
+}
+
+static string GeoPremiseName(size_t k) {
+  char b[16];
+  snprintf(b, sizeof b, "h_%02d", (int)k);
+  return b;
+}
+
+static void GeoFullHammering(const string &inputFileName, proverParams &params, Theory &T, CLFormula &theorem,
+                             const string &theoremName) {
+  Timer timer;
+  timer.start();
+  const ConjunctionFormula &P = theorem.GetPremises();
+  size_t n = P.GetSize();
+  // the presupposed not_equal: lines of the main premises and of the goal
+  set<pair<string, string>> lines;
+  for (size_t i = 0; i < n; i++)
+    if (!GeoCuttable(P.GetElement(i))) GeoLines(GeoFactText(P.GetElement(i)), lines);
+  {
+    ostringstream g;
+    g << theorem.GetGoal();
+    GeoLines(g.str(), lines);
+  }
+  vector<bool> cuttable(n);
+  for (size_t i = 0; i < n; i++) {
+    const Fact &f = P.GetElement(i);
+    cuttable[i] = GeoCuttable(f);
+    if (cuttable[i] && f.GetName() == "not_equal" && f.GetArity() == 2 &&
+        lines.count({f.GetArg(0).ToTPTPString(), f.GetArg(1).ToTPTPString()}))
+      cuttable[i] = false;
+  }
+  size_t nCuttable = count(cuttable.begin(), cuttable.end(), true);
+  cout << "--- Premise cut by larus/geo: " << n << " premises, " << n - nCuttable
+       << " kept (main premises and presupposed not_equal), " << nCuttable << " cuttable" << endl;
+
+  vector<size_t> kept;
+  for (size_t i = 0; i < n; i++) kept.push_back(i);
+  GeoAttempt last = GeoProveWith(T, theorem, kept, theoremName, params.time_limit);
+  if (!last.proved) {
+    cout << "       not proved by larus/geo within " << params.time_limit << " s: no cut" << endl;
+    cout << "Elapsed time: " << fixed << setprecision(2) << timer.elapsed() << "s" << endl << endl;
+    return;
+  }
+  double limit = min((double)params.time_limit, max(10.0, 5 * last.seconds));
+  cout << "       proved in " << fixed << setprecision(2) << last.seconds << " s; limit of each attempt: " << limit
+       << " s" << endl;
+
+  // drops the cuttable premises that the proof does not use (and proves the rest again); false: nothing dropped
+  auto dropUnused = [&]() {
+    if (!last.premisesByIndex) return false;
+    vector<size_t> next;
+    for (size_t k = 0; k < kept.size(); k++)
+      if (!cuttable[kept[k]] || last.used.count(GeoPremiseName(k))) next.push_back(kept[k]);
+    if (next.size() == kept.size()) return false;
+    GeoAttempt a = GeoProveWith(T, theorem, next, theoremName, limit);
+    if (!a.proved) return false;
+    cout << "       unused by the proof, dropped: " << kept.size() - next.size() << endl;
+    kept = next;
+    last = a;
+    return true;
+  };
+  dropUnused();
+  // each remaining cuttable premise in turn
+  for (size_t i = 0; i < n; i++) {
+    if (!cuttable[i] || find(kept.begin(), kept.end(), i) == kept.end()) continue;
+    vector<size_t> next;
+    for (size_t k : kept)
+      if (k != i) next.push_back(k);
+    GeoAttempt a = GeoProveWith(T, theorem, next, theoremName, limit);
+    if (!a.proved) continue;
+    cout << "       dropped: " << GeoFactText(P.GetElement(i)) << endl;
+    kept = next;
+    last = a;
+    dropUnused();
+  }
+
+  // the output: the lemmas the last proof uses and the conjecture with the kept premises (its unused variables removed)
+  ConjunctionFormula premises;
+  for (size_t i : kept) premises.Add(P.GetElement(i));
+  CLFormula cut = theorem;
+  cut.SetBody(premises, theorem.GetGoal());
+  ostringstream body;
+  for (size_t i : kept) body << GeoFactText(P.GetElement(i)) << " ";
+  body << theorem.GetGoal();
+  vector<string> vars;
+  static const regex word(R"(\w+)");
+  set<string> words;
+  string b = body.str();
+  for (sregex_iterator it(b.begin(), b.end(), word), e; it != e; ++it) words.insert(it->str());
+  for (size_t v = 0; v < theorem.GetNumOfUnivVars(); v++)
+    if (words.count(theorem.GetUnivVar(v))) vars.push_back(theorem.GetUnivVar(v));
+  cut.SetUnivVars(vars);
+  ofstream out(inputFileName + "_filtered");
+  out << "% " << inputFileName << ": premise cut by larus/geo (larus -u): " << n << " -> " << kept.size()
+      << " premises; the lemmas its proof uses" << endl;
+  size_t nLemmas = 0;
+  for (auto &ax : T.mCLaxioms)
+    if (last.used.count(ax.second)) {
+      out << "fof(" << ax.second << ", axiom, " << ax.first << ")." << endl;
+      nLemmas++;
+    }
+  out << "fof(" << theoremName << ", conjecture, " << cut << ")." << endl;
+  out.close();
+  cout << "--- Premises kept: " << kept.size() << " of " << n << "; lemmas used: " << nLemmas << endl;
+  cout << "       fof(" << theoremName << ", conjecture, " << cut << ")." << endl;
+  cout << "--- Written: " << inputFileName << "_filtered" << endl;
+  cout << "Elapsed time: " << fixed << setprecision(2) << timer.elapsed() << "s" << endl << endl;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+
 void FullHammering(const string inputFileName,
                    proverParams &params, Theory &T,
                    CLFormula &theorem, string &theoremName,
@@ -132,6 +332,10 @@ void FullHammering(const string inputFileName,
         cout << "       fof(" << theoremName << ", " << " conjecture, " << theorem << ")." << endl;
     } else {
         cout << "Bad or missing input file." << endl << endl;
+        return;
+    }
+    if (params.mbADGlib) {   // ADGlib input: the premise cut by larus/geo
+        GeoFullHammering(inputFileName, params, T, theorem, theoremName);
         return;
     }
 

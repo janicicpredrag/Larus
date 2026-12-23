@@ -455,7 +455,12 @@ void printHelp() {
   cout << "   -a<invoke>           the way the external prover is invoked as a hammer for abduction"         << endl << endl;
 
   cout << "   -u                   full-hammering - no proving, only hammering until a fixed point "         << endl;
-  cout << "                        is reached; the output file name is input name plus suffix _fh"           << endl;
+  cout << "                        is reached; the output file name is input name plus suffix _filtered" << endl;
+  cout << "                        ADGlib input: a premise cut by larus/geo instead (no external prover):" << endl;
+  cout << "                        the main premises and the presupposed not_equal are kept; the"        << endl;
+  cout << "                        non-degeneracy and order premises are cut (unused by the proof, then" << endl;
+  cout << "                        each in turn while larus/geo still proves it); the output file has the" << endl;
+  cout << "                        lemmas the last proof uses and the conjecture with the kept premises" << endl;
   cout << "                        default: false"                                                           << endl << endl;
 
   cout << "   -v<prover>           for generating and verifying the proof by "  << endl;
